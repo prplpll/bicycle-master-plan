@@ -260,19 +260,13 @@
         if (state.taken_at) {
             data.append('taken_at', state.taken_at.toISOString());
         }
-        fetch(config.report_url, {
-            method: 'POST',
-            body: data,
-            headers: {
-                'Accept': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content
-            },
-            credentials: 'same-origin'
-        }).then(function(response) {
-            return response.json().catch(function() {
-                return {};
-            }).then(function(body) {
-                return {status: response.status, body: body};
+        post(data).then(function(result) {
+            // the page outlived its session (left open, or opened from the home screen): new token, once
+            if (result.status != 419) {
+                return result;
+            }
+            return refreshToken().then(function() {
+                return post(data);
             });
         }).then(function(result) {
             if (result.status == 200 && result.body.success) {
@@ -286,6 +280,36 @@
             state.sending = false;
             $('send').textContent = i18n('Send report');
             updateSend();
+        });
+    }
+
+    function post(data) {
+        return fetch(config.report_url, {
+            method: 'POST',
+            body: data,
+            headers: {
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content
+            },
+            credentials: 'same-origin'
+        }).then(function(response) {
+            return response.json().catch(function() {
+                return {};
+            }).then(function(body) {
+                return {status: response.status, body: body};
+            });
+        });
+    }
+
+    // a fresh session and token from the page itself
+    function refreshToken() {
+        return fetch(window.location.pathname, {credentials: 'same-origin', cache: 'no-store'}).then(function(response) {
+            return response.text();
+        }).then(function(html) {
+            var match = html.match(/name="csrf-token" content="([^"]+)"/);
+            if (match) {
+                document.querySelector('meta[name=csrf-token]').content = match[1];
+            }
         });
     }
 

@@ -284,7 +284,7 @@ A one-screen page for phones, linked from the map's snow panel:
 
 The browser reads the position and the time the photo was taken, then sends only a smaller copy drawn on a canvas, so the phone's metadata never leaves it. Photos older than `max_photo_age_hours` and places outside `bounding_box` are refused. The page itself has no map to learn and no form fields to type into.
 
-Other senders (e.g. a chat bot) can `POST /snow/report` with `photo`, `state` (1 snow, 2 ice, 3 partly cleared, 4 cleared) and optionally `lat`, `lon`, `location_source` (`exif`, `device`, `map`), `taken_at` (ISO 8601). Without `lat`/`lon` the photo's own GPS is used.
+`/snow/report` is protected against cross-site requests like the rest of the app (CSRF token from the page; the page renews an expired one by itself). Another sender inside the app, such as a future chat bot route, can create reports the same way with `photo`, `state` (1 snow, 2 ice, 3 partly cleared, 4 cleared) and optionally `lat`, `lon`, `location_source` (`exif`, `device`, `map`), `taken_at` (ISO 8601). Without `lat`/`lon` the photo's own GPS is used.
 
 ### On the map
 The snow layer is loaded from `/snow/data` (the whole season, cached for a minute, unlike the day-cached `/data/layer`). While it is switched on, a panel shows how many reports are in the window and switches the window between **24 h**, **3 days**, **7 days**, **Season** or one chosen **day**. Reports are placed by the time the photo was taken, or else when it was sent; reports older than a day are drawn smaller and paler. The window is kept in the address (`&snow=7d`, `&snow=2026-12-01`), so a link shows the same reports. A report linked to (`&m=`) is shown whatever the window.
