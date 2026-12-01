@@ -43,13 +43,6 @@ class Helper
         ], $snow);
     }
 
-    public static function getSnowLayerId()
-    {
-        $snow = self::snow();
-
-        return $snow ? $snow['layer'] : false;
-    }
-
     public static function isAdmin(): bool
     {
         $user = Auth::user();
@@ -90,7 +83,7 @@ class Helper
         } else {
             // default path to file in storage
             $path = 'storage/';
-            if ($layer_id == self::getEditableLayerId() or $layer_id == self::getSnowLayerId()) {
+            if ($layer_id == self::getEditableLayerId() or $layer_id == (self::snow()['layer'] ?? null)) {
                 $path = $path . 'uploads/';
             } else {
                 $path = $path . 'photos/';

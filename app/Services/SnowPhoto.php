@@ -66,7 +66,7 @@ class SnowPhoto
     /**
      * EXIF keeps degrees, minutes and seconds as three "numerator/denominator" texts.
      */
-    public static function degrees($parts, $ref, string $negative_ref): ?float
+    private static function degrees($parts, $ref, string $negative_ref): ?float
     {
         if (! is_array($parts) or count($parts) < 3) {
             return null;

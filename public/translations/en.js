@@ -215,6 +215,7 @@ translation = {
         "phone location": "phone location",
         "set on the map": "set on the map",
         "Remove report": "Remove report",
-        "At this spot": "At this spot"
+        "At this spot": "At this spot",
+        "Click again to remove.": "Click again to remove."
     }
 }

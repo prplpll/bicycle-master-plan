@@ -4,6 +4,7 @@
     - readExif()    where and when a JPEG photo was taken, from its EXIF block
     - photoTime()   that time as a Date, in the photo's own offset or else the device's time zone
     - windowRange() the time window the map shows: 24h, 3d, 7d, season or one day (YYYY-MM-DD)
+    - reportTime(), formatTime() when a report was made, and that time written for people
     - inBoundingBox() whether a position is inside the map's Overpass style bounding box
 */
 (function(root, factory) {
@@ -175,9 +176,10 @@
             } else if (type === 9) {
                 out.push(view.getInt32(data + v * 4, tiff.little));
             } else if (type === 5 || type === 10) {
-                var numerator = type === 5 ? view.getUint32(data + v * 8, tiff.little) : view.getInt32(data + v * 8, tiff.little);
-                var denominator = type === 5 ? view.getUint32(data + v * 8 + 4, tiff.little) : view.getInt32(data + v * 8 + 4, tiff.little);
-                out.push(denominator === 0 ? NaN : numerator / denominator);
+                // rational: unsigned (5) or signed (10) numerator and denominator
+                var get = type === 5 ? 'getUint32' : 'getInt32';
+                var denominator = view[get](data + v * 8 + 4, tiff.little);
+                out.push(denominator === 0 ? NaN : view[get](data + v * 8, tiff.little) / denominator);
             } else {
                 out.push(view.getUint8(data + v));
             }
@@ -242,15 +244,31 @@
         return [start, next.getTime()];
     }
 
-    // when the report was made: the photo's own time, or when it was uploaded
+    // when the report was made: the photo's own time, or when it was uploaded; parsed once, kept on the report
     function reportTime(marker) {
-        var value = marker.taken_at ? marker.taken_at : marker.created_at;
-        if (typeof value !== 'string') {
-            return null;
+        if (marker._time !== undefined) {
+            return marker._time;
         }
+        var value = marker.taken_at ? marker.taken_at : marker.created_at;
         // Laravel writes microseconds, which not every browser parses
-        var time = Date.parse(value.replace(/(\.\d{3})\d+/, '$1'));
-        return isNaN(time) ? null : time;
+        var time = typeof value === 'string' ? Date.parse(value.replace(/(\.\d{3})\d+/, '$1')) : NaN;
+        marker._time = isNaN(time) ? null : time;
+        return marker._time;
+    }
+
+    // "1 Dec, 07:42", with the weekday in front when asked; one formatter per language, made once
+    var formatters = {};
+
+    function formatTime(date, language, with_weekday) {
+        var key = language + (with_weekday ? '+' : '');
+        if (formatters[key] == undefined) {
+            var options = {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'};
+            if (with_weekday) {
+                options.weekday = 'short';
+            }
+            formatters[key] = new Intl.DateTimeFormat(language, options);
+        }
+        return formatters[key].format(date);
     }
 
     function inWindow(marker, range) {
@@ -276,6 +294,7 @@
         isWindow: isWindow,
         windowRange: windowRange,
         reportTime: reportTime,
+        formatTime: formatTime,
         inWindow: inWindow,
         inBoundingBox: inBoundingBox
     };

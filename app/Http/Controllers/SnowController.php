@@ -26,16 +26,14 @@ class SnowController extends Controller
 
     public function form()
     {
-        $snow = Helper::snow();
-        abort_unless($snow, 404);
+        $snow = $this->snow();
 
         return view('snow', ['snow' => $snow, 'states' => self::STATES]);
     }
 
     public function report(Request $request)
     {
-        $snow = Helper::snow();
-        abort_unless($snow, 404);
+        $snow = $this->snow();
         $request->validate([
             // the page sends a JPEG made in the browser, other senders may send the phone's original
             'photo' => 'required|file|max:15360|mimetypes:image/jpeg,image/png,image/webp',
@@ -74,21 +72,10 @@ class SnowController extends Controller
             throw ValidationException::withMessages(['lat' => 'outside_area']);
         }
 
-        // when: the time the photo was taken, never in the future, and not from an older snowfall
-        $taken_at = null;
-        if ($request->filled('taken_at')) {
-            try {
-                $taken_at = Carbon::parse($request->taken_at)->utc();
-            } catch (\Throwable $e) {
-                $taken_at = null;
-            }
-        }
-        $taken_at = $taken_at ?? $exif['taken_at'];
+        // when: the time the photo was taken (validated as a date), never in the future, and not from an older snowfall
         $now = Carbon::now('UTC');
-        if ($taken_at !== null and $taken_at->greaterThan($now)) {
-            $taken_at = $now;
-        }
-        if ($taken_at !== null and $taken_at->lessThan($now->copy()->subHours($snow['max_photo_age_hours']))) {
+        $taken_at = ($request->filled('taken_at') ? Carbon::parse($request->taken_at)->utc() : $exif['taken_at'])?->min($now);
+        if ($taken_at?->lessThan($now->copy()->subHours($snow['max_photo_age_hours']))) {
             throw ValidationException::withMessages(['taken_at' => 'photo_too_old']);
         }
 
@@ -120,20 +107,18 @@ class SnowController extends Controller
      */
     public function data()
     {
-        $snow = Helper::snow();
-        abort_unless($snow, 404);
+        $snow = $this->snow();
         $markers = Marker::where(['layer_id' => $snow['layer'], 'approved' => 1, 'deleted' => 0])
             ->where('created_at', '>=', Carbon::now()->subDays($snow['season_days']))
             ->orderBy('created_at')
-            ->get(['id', 'layer_id', 'type', 'lat', 'lon', 'filename', 'outdated', 'created_at', 'taken_at', 'location_source']);
+            ->get(['id', 'layer_id', 'type', 'lat', 'lon', 'filename', 'created_at', 'taken_at', 'location_source']);
 
         return response()->json(['markers' => $markers, 'paths' => []]);
     }
 
     public function remove(Request $request, $id)
     {
-        $snow = Helper::snow();
-        abort_unless($snow, 404);
+        $snow = $this->snow();
         abort_unless(Helper::isAdmin(), 403);
         $marker = Marker::where(['id' => $id, 'layer_id' => $snow['layer']])->firstOrFail();
         $marker->deleted = 1;
@@ -144,6 +129,15 @@ class SnowController extends Controller
         }
 
         return response()->json(['success' => 1]);
+    }
+
+    // the snow setup, or a 404 while it is switched off
+    private function snow(): array
+    {
+        $snow = Helper::snow();
+        abort_unless($snow, 404);
+
+        return $snow;
     }
 
     private function inBoundingBox(float $lat, float $lon): bool

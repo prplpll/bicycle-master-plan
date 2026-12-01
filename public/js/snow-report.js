@@ -21,8 +21,6 @@
         lat: null,
         lon: null,
         source: null,
-        accuracy: null,
-        picking: false,
         sending: false,
         // counts photo picks, see onPhoto()
         pick: 0
@@ -46,10 +44,6 @@
     function showError(message) {
         $('error').textContent = message;
         show('error', !!message);
-    }
-
-    function formatTime(date) {
-        return new Intl.DateTimeFormat(config.language, {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}).format(date);
     }
 
     /* ---- photo ---- */
@@ -92,7 +86,7 @@
                 }
                 state.photo = blob;
                 $('preview-image').src = URL.createObjectURL(blob);
-                $('preview-time').textContent = taken ? i18n('Photo taken') + ' ' + formatTime(taken) : '';
+                $('preview-time').textContent = taken ? i18n('Photo taken') + ' ' + SnowCore.formatTime(taken, config.language, true) : '';
                 show('preview', true);
                 show('step-location', true);
                 show('step-state', true);
@@ -109,6 +103,10 @@
 
     // back to the start: no photo, no place, nothing to send
     function clearPhoto() {
+        // the previous preview's copy is let go
+        if ($('preview-image').src.indexOf('blob:') == 0) {
+            URL.revokeObjectURL($('preview-image').src);
+        }
         state.photo = null;
         state.taken_at = null;
         showError('');
@@ -149,10 +147,22 @@
     /* ---- location ---- */
 
     function resetLocation() {
-        state.lat = state.lon = state.source = state.accuracy = null;
-        state.picking = false;
-        show('picking', false);
-        $('picker').classList.remove('picking');
+        state.lat = state.lon = state.source = null;
+        setPicking(false);
+    }
+
+    // the map is moved under the pin only while picking; otherwise it just shows the place
+    function setPicking(on) {
+        show('picking', on);
+        $('picker').classList.toggle('picking', on);
+        if (map) {
+            ['dragging', 'touchZoom', 'doubleClickZoom', 'scrollWheelZoom', 'boxZoom', 'keyboard'].forEach(function(handler) {
+                if (map[handler]) {
+                    on ? map[handler].enable() : map[handler].disable();
+                }
+            });
+            map.getContainer().classList.toggle('snow-map-locked', !on);
+        }
     }
 
     function findLocation(exif, taken, pick) {
@@ -163,7 +173,7 @@
         // where the phone is now says where the photo was taken only if it was just taken
         var fresh = taken != null && Date.now() - taken.getTime() < FRESH_PHOTO;
         if (!navigator.geolocation) {
-            startPicking(null, 'none');
+            startPicking(null, 'denied');
             return;
         }
         setStatus('locating', i18n('Finding your location…'));
@@ -210,37 +220,29 @@
         state.lat = lat;
         state.lon = lon;
         state.source = source;
-        state.accuracy = accuracy == undefined ? null : accuracy;
-        state.picking = false;
         var texts = {
             exif: i18n('Location from the photo'),
             device: i18n('Your current location') + (accuracy ? ' (±' + Math.round(accuracy) + ' m)' : ''),
             map: i18n('Location set on the map')
         };
         setStatus('found', '📍 ' + texts[source] + ' ✓', true);
-        show('picking', false);
-        $('picker').classList.remove('picking');
-        setMapInteractive(false);
         ensureMap().setView([lat, lon], 17);
+        setPicking(false);
         updateSend();
     }
 
     function startPicking(center, reason) {
-        state.picking = true;
         state.lat = state.lon = state.source = null;
         var texts = {
             denied: i18n('The location is not available. Set the place on the map.'),
-            none: i18n('The location is not available. Set the place on the map.'),
             vague: i18n('The location is not precise enough. Set the place on the map.'),
             old: i18n('The photo has no location. Set the place on the map.'),
             change: i18n('Set the place on the map.')
         };
         setStatus('picking', '📍 ' + texts[reason]);
-        show('picking', true);
-        $('picker').classList.add('picking');
-        var view = center || config.center;
-        setMapInteractive(true);
-        ensureMap().setView(view, center ? 17 : config.zoom);
+        // the map first, so that picking can unlock it
+        ensureMap().setView(center || config.center, center ? 17 : config.zoom);
+        setPicking(true);
         updateSend();
     }
 
@@ -252,20 +254,7 @@
         map = L.map('picker-map', {zoomControl: false, attributionControl: true, zoomSnap: 0.5});
         L.tileLayer(config.tiles.url, config.tiles.options || {}).addTo(map);
         L.control.zoom({position: 'bottomright'}).addTo(map);
-        setMapInteractive(false);
         return map;
-    }
-
-    function setMapInteractive(on) {
-        if (!map) {
-            return;
-        }
-        ['dragging', 'touchZoom', 'doubleClickZoom', 'scrollWheelZoom', 'boxZoom', 'keyboard'].forEach(function(handler) {
-            if (map[handler]) {
-                on ? map[handler].enable() : map[handler].disable();
-            }
-        });
-        map.getContainer().classList.toggle('snow-map-locked', !on);
     }
 
     /* ---- send ---- */

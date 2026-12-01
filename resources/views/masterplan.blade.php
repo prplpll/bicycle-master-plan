@@ -170,7 +170,7 @@
             map.setView([core.options.center[0], core.options.center[1]], core.options.zoom);
         }
         @if (Helper::snow())
-            snow.init(map, {!! json_encode(array_merge(Helper::snow(), ['admin' => Helper::isAdmin()])) !!});
+            snow.init(map, {!! json_encode(array_merge(Helper::snow(), ['admin' => Helper::isAdmin(), 'states' => \App\Http\Controllers\SnowController::STATES])) !!});
         @endif
         {!!Helper::jsSetupClusters()!!}
         {{-- before the UI buttons: top corners stack downwards, so navigation lands above help --}}

@@ -8,8 +8,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Marker extends Model
 {
-    protected $fillable = ['layer_id', 'type', 'lat', 'lon', 'name', 'description', 'url', 'filename', 'email', 'approved', 'outdated', 'deleted', 'taken_at', 'location_source'];
+    protected $fillable = ['layer_id', 'type', 'lat', 'lon', 'name', 'description', 'url', 'filename', 'email', 'approved', 'outdated', 'deleted'];
 
+    // when the photo of a snow report was taken
     protected $casts = ['taken_at' => 'datetime'];
 
     // email is a submitter's contact, never part of the public layer data

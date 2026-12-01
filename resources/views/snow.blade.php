@@ -17,7 +17,7 @@
             <h1><span aria-hidden="true">❄</span> <span data-i18n="Report a snowy bike path">Report a snowy bike path</span></h1>
         </header>
         <main class="snow-main" id="snow-form">
-            <section class="snow-step" id="step-photo">
+            <section class="snow-step">
                 <label class="btn btn-primary btn-lg btn-block snow-camera">
                     <span aria-hidden="true">📷</span> <span data-i18n="Take a photo">Take a photo</span>
                     <input type="file" accept="image/*" capture="environment" id="photo-camera" hidden>
@@ -48,10 +48,10 @@
                 <h2 data-i18n="What is the path like?">What is the path like?</h2>
                 <div class="snow-states" role="radiogroup">
                     @foreach ($states as $value => $state)
-                        <label class="snow-state snow-state-{{$state}}">
+                        <label class="snow-state snow-state-{{$value}}">
                             <input type="radio" name="state" value="{{$value}}">
                             <span class="snow-state-icon" aria-hidden="true"></span>
-                            <span class="snow-state-name" data-i18n="snow-state-{{$state}}">{{$state}}</span>
+                            <span data-i18n="snow-state-{{$state}}">{{$state}}</span>
                         </label>
                     @endforeach
                 </div>

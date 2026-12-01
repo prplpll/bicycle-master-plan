@@ -81,6 +81,24 @@ core.context_menu = null;
     nothing. Optional features keep their own state in the link this way, e.g. a route.
 */
 core.fragment_params = [];
+/*
+    What an optional feature changes for one layer, keyed by layer id, e.g. snow reports:
+    url - where its data is loaded from, checked again on every load instead of the day cache
+    parsed() - called once its markers are made
+    markerClasses(marker) - extra classes of a marker
+    content(marker, layer_id) - its sidebar, written anew on every open
+    uploads - its photos are visitors' uploads
+*/
+core.layer_handlers = {};
+
+function layerHandler(layer_id) {
+    return core.layer_handlers[layer_id] || {};
+}
+
+// the share button of a marker's or path's sidebar
+function shareButton() {
+    return '<button class="btn btn-lg btn-outline-dark float-right share" data-toggle="tooltip" data-placement="bottom" title="' + i18n('Copy link to clipboard') + '">' + SHARE_ICON + ' <span data-i18n="Share">' + i18n('Share') + '</span></button>';
+}
 
 /*
     Small DOM helpers, so that the rest of the file reads the way it did while it was
@@ -804,16 +822,16 @@ function fetchLayer(layer_id, type) {
     if (type) {
         url = url + '/' + type;
     }
-    // snow reports change by the minute, the day cached layer data would hide new ones
-    var is_snow = typeof snow != 'undefined' && snow.isLayer(layer_id);
-    if (is_snow) {
-        url = snow.dataUrl();
+    // a layer that changes by the minute has its own URL, the day cached layer data would hide what is new
+    var handler = layerHandler(layer_id);
+    if (handler.url) {
+        url = handler.url;
     }
     fetch(url, {
         headers: {
             'Accept': 'application/json'
         },
-        cache: is_snow ? 'no-cache' : 'default'
+        cache: handler.url ? 'no-cache' : 'default'
     }).then(function(response) {
         return response.json();
     }).then(function(data) {
@@ -969,9 +987,8 @@ function parseLayer(data, layer_id, type) {
         parsePaths(data, layer_id, type);
         parseMarkers(data, layer_id, type);
         core.layers_parsed[parsed_key] = true;
-        // only the reports of the chosen time window stay on the layer
-        if (typeof snow != 'undefined' && snow.isLayer(layer_id)) {
-            snow.onParsed();
+        if (layerHandler(layer_id).parsed) {
+            layerHandler(layer_id).parsed();
         }
     }
     showLayer(layer_id, type);
@@ -1255,10 +1272,10 @@ function buildPathContent(path) {
             content = content + escapeHtml(path.info.name);
         }
         if (path.info.name != undefined && path.info.name) {
-            content = content + '<button class="btn btn-lg btn-outline-dark float-right share" data-toggle="tooltip" data-placement="bottom" title="' + i18n('Copy link to clipboard') + '">' + SHARE_ICON + ' <span data-i18n="Share">' + i18n('Share') + '</span></button>';
+            content = content + shareButton();
             content = content + '</h2>';
         } else {
-            content = content + '<button class="btn btn-lg btn-outline-dark float-right share" data-toggle="tooltip" data-placement="bottom" title="' + i18n('Copy link to clipboard') + '">' + SHARE_ICON + ' <span data-i18n="Share">' + i18n('Share') + '</span></button>';
+            content = content + shareButton();
         }
         if (path.info.name == undefined) {
             content = content + '<strong>';
@@ -1366,11 +1383,12 @@ function capacityTier(capacity) {
 }
 
 function parseMarkers(data, layer_id, type) {
+    var handler = layerHandler(layer_id);
     for (var marker_key in data.markers) {
         var marker = data.markers[marker_key];
         var marker_content = '<div class="marker ';
-        if (typeof snow != 'undefined' && snow.isLayer(layer_id)) {
-            marker_content = marker_content + snow.markerClasses(marker) + ' ';
+        if (handler.markerClasses) {
+            marker_content = marker_content + handler.markerClasses(marker) + ' ';
         }
         if (core.config.layers[layer_id].class) {
             marker_content = marker_content + normalize(core.config.layers[layer_id].class) + ' '
@@ -1713,8 +1731,11 @@ function getMarkerContent(marker_id) {
     if (marker_layer == undefined) {
         return '';
     }
-    // a snow report says "2 hours ago" and lists the reports around it, so it is written anew each time
-    if (marker_layer.options.content == undefined || (typeof snow != 'undefined' && snow.isLayer(marker_layer.options.layer_id))) {
+    var handler = layerHandler(marker_layer.options.layer_id);
+    if (handler.content) {
+        return handler.content(marker_layer.options.marker_data, marker_layer.options.layer_id);
+    }
+    if (marker_layer.options.content == undefined) {
         marker_layer.options.content = buildMarkerContent(marker_layer.options.marker_data, marker_layer.options.layer_id, marker_layer.options.signs);
     }
     return marker_layer.options.content;
@@ -1741,9 +1762,6 @@ function getDateFormatter() {
     server from the city's own sheets and feeds, with their markup.
 */
 function buildMarkerContent(marker, layer_id, signs) {
-    if (typeof snow != 'undefined' && snow.isLayer(layer_id)) {
-        return snow.buildContent(marker, layer_id);
-    }
     var content = '';
     var user_layer = layer_id == core.editable_layer_id;
     var has_name = (marker.name != undefined && marker.name) || (marker.info != undefined && marker.info.name != undefined && marker.info.name);
@@ -1757,9 +1775,9 @@ function buildMarkerContent(marker, layer_id, signs) {
         content = content + escapeHtml(marker.info.name);
     }
     if (has_name) {
-        content = content + '<button class="btn btn-lg btn-outline-dark float-right share" data-toggle="tooltip" data-placement="bottom" title="' + i18n('Copy link to clipboard') + '">' + SHARE_ICON + ' <span data-i18n="Share">' + i18n('Share') + '</span></button></h2>';
+        content = content + shareButton() + '</h2>';
     } else {
-        content = content + '<button class="btn btn-lg btn-outline-dark float-right share" data-toggle="tooltip" data-placement="bottom" title="' + i18n('Copy link to clipboard') + '">' + SHARE_ICON + ' <span data-i18n="Share">' + i18n('Share') + '</span></button>';
+        content = content + shareButton();
     }
     if (marker.url != undefined && marker.url && safeUrl(marker.url)) {
         content = content + '<a href="' + safeUrl(marker.url) + '">' + i18n('Link') + '</a><br>';
@@ -1978,8 +1996,7 @@ function getFilename(layer_id, filename, thumb = true) {
     } else {
         // default path to file in storage
         path = 'storage/';
-        // uploaded by visitors: the editable layer and snow reports
-        if (layer_id == core.editable_layer_id || (typeof snow != 'undefined' && snow.isLayer(layer_id))) {
+        if (layer_id == core.editable_layer_id || layerHandler(layer_id).uploads) {
             path = path + 'uploads/';
         } else {
             path = path + 'photos/';

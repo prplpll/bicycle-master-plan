@@ -215,6 +215,7 @@ translation = {
         "phone location": "poloha telefónu",
         "set on the map": "vybraná na mape",
         "Remove report": "Odstrániť hlásenie",
-        "At this spot": "Na tomto mieste"
+        "At this spot": "Na tomto mieste",
+        "Click again to remove.": "Kliknite znova na odstránenie."
     }
 }

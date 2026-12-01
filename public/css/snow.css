@@ -1,18 +1,48 @@
 /*
     Snow reports: the /snow page, and the snow layer on the map (markers, time filter, sidebar).
-    States: snow (blue), ice (violet), partly cleared (amber), cleared (green).
+    A state class (snow-state-1 to 4, the marker type) sets its colour and glyph once; markers,
+    legend swatches, badges and the form's icons read them.
 */
 :root {
-    --snow-snow: #1d6fb8;
-    --snow-ice: #7b2cbf;
-    --snow-partly: #d97a00;
-    --snow-cleared: #2e8b47;
     --snow-ink: #0b3a5b;
+    --snow-blue: #1d6fb8;
+}
+.snow-state-1 {
+    --snow-c: #1d6fb8;
+    --snow-g: '❄';
+}
+.snow-state-2 {
+    --snow-c: #7b2cbf;
+    --snow-g: '◆';
+}
+.snow-state-3 {
+    --snow-c: #d97a00;
+    --snow-g: '◐';
+}
+.snow-state-4 {
+    --snow-c: #2e8b47;
+    --snow-g: '✓';
+}
+.marker.snow-report,
+.snow-legend,
+.snow-badge,
+.snow-state-icon {
+    background: var(--snow-c);
+    color: #fff;
+}
+.marker.snow-report::after,
+.snow-state-icon::after {
+    content: var(--snow-g);
 }
 
 /* ---------- markers on the map ---------- */
 
-.leaflet-marker-icon .marker.snow-report {
+/*
+    main.css shrinks markers when zoomed out (to a fifth at city scale), fine for a thousand bike
+    stands. A handful of snow reports is the point of the city view, so they keep their size, a bit
+    smaller only below zoom 13. Reports older than a day stay readable, but step back.
+*/
+#map .leaflet-marker-icon .marker.snow-report {
     /* Leaflet's div icon box is 12 px, this centres the 28 px dot on it */
     width: 28px;
     height: 28px;
@@ -21,49 +51,18 @@
     border-radius: 50%;
     border: 3px solid #fff;
     box-shadow: 0 1px 4px rgba(0, 0, 0, .45);
-    color: #fff;
     font: bold 15px/22px sans-serif;
     text-align: center;
-    background: var(--snow-snow);
+    transform: scale(calc(var(--snow-zoom, 1) * var(--snow-age, 1)));
 }
-.leaflet-marker-icon .marker.snow-report::after {
-    content: '❄';
+#map.z10,
+#map.z11,
+#map.z12 {
+    --snow-zoom: .75;
 }
-.leaflet-marker-icon .marker.snow-state-2 {
-    background: var(--snow-ice);
-}
-.leaflet-marker-icon .marker.snow-state-2::after {
-    content: '◆';
-    font-size: 13px;
-}
-.leaflet-marker-icon .marker.snow-state-3 {
-    background: var(--snow-partly);
-}
-.leaflet-marker-icon .marker.snow-state-3::after {
-    content: '◐';
-}
-.leaflet-marker-icon .marker.snow-state-4 {
-    background: var(--snow-cleared);
-}
-.leaflet-marker-icon .marker.snow-state-4::after {
-    content: '✓';
-}
-/*
-    main.css shrinks markers when zoomed out (to a fifth at city scale), fine for a thousand
-    bike stands. A handful of snow reports is the point of the city view, so they keep their size.
-*/
-#map .leaflet-marker-icon .marker.snow-report {
-    transform: none;
-}
-#map.z10 .leaflet-marker-icon .marker.snow-report,
-#map.z11 .leaflet-marker-icon .marker.snow-report,
-#map.z12 .leaflet-marker-icon .marker.snow-report {
-    transform: scale(.75);
-}
-/* reports older than a day stay readable, but step back */
-#map .leaflet-marker-icon .marker.snow-report.snow-older {
+#map .marker.snow-older {
+    --snow-age: .8;
     opacity: .6;
-    transform: scale(.8);
 }
 
 /* legend swatches in the layer's name */
@@ -73,16 +72,6 @@
     height: 11px;
     border-radius: 50%;
     vertical-align: -1px;
-    background: var(--snow-snow);
-}
-.snow-legend.snow-state-2 {
-    background: var(--snow-ice);
-}
-.snow-legend.snow-state-3 {
-    background: var(--snow-partly);
-}
-.snow-legend.snow-state-4 {
-    background: var(--snow-cleared);
 }
 
 /* ---------- time filter on the map ---------- */
@@ -148,7 +137,7 @@
     display: block;
     margin-top: 8px;
     text-align: center;
-    background: var(--snow-snow);
+    background: var(--snow-blue);
     color: #fff !important;
     border-radius: 4px;
     padding: 4px 6px;
@@ -158,22 +147,11 @@
 
 /* ---------- sidebar ---------- */
 
-.snow-sidebar .snow-badge {
+.snow-badge {
     display: inline-block;
-    color: #fff;
     border-radius: 4px;
     padding: 2px 8px;
     font-size: 15px;
-    background: var(--snow-snow);
-}
-.snow-sidebar .snow-badge.snow-state-2 {
-    background: var(--snow-ice);
-}
-.snow-sidebar .snow-badge.snow-state-3 {
-    background: var(--snow-partly);
-}
-.snow-sidebar .snow-badge.snow-state-4 {
-    background: var(--snow-cleared);
 }
 .snow-sidebar img {
     border-radius: 4px;
@@ -184,6 +162,13 @@
     grid-template-columns: auto 1fr;
     gap: 2px 12px;
     margin: 0 0 12px;
+}
+.snow-sidebar dt {
+    font-weight: normal;
+    color: #666;
+}
+.snow-sidebar dd {
+    margin: 0;
 }
 .snow-timeline td {
     vertical-align: middle;
@@ -202,13 +187,6 @@
     width: 64px;
     height: 44px;
     object-fit: cover;
-    margin: 0;
-}
-.snow-sidebar dt {
-    font-weight: normal;
-    color: #666;
-}
-.snow-sidebar dd {
     margin: 0;
 }
 
@@ -259,14 +237,14 @@
     font-size: 1.2rem;
     font-weight: 600;
     margin: 0;
-    background: var(--snow-snow);
-    border-color: var(--snow-snow);
+    background: var(--snow-blue);
+    border-color: var(--snow-blue);
 }
 .snow-gallery {
     display: block;
     text-align: center;
     margin: 10px 0 0;
-    color: var(--snow-snow);
+    color: var(--snow-blue);
     text-decoration: underline;
     cursor: pointer;
 }
@@ -292,7 +270,7 @@
     margin-bottom: 8px;
 }
 .snow-location-found {
-    color: var(--snow-cleared);
+    color: #2e8b47;
     font-weight: 600;
 }
 .snow-location-picking {
@@ -330,7 +308,7 @@
     margin: -30px 0 0 -15px;
     z-index: 500;
     pointer-events: none;
-    background: var(--snow-snow);
+    background: var(--snow-blue);
     border: 3px solid #fff;
     border-radius: 50% 50% 50% 0;
     transform: rotate(-45deg);
@@ -366,39 +344,15 @@
     width: 26px;
     height: 26px;
     border-radius: 50%;
-    color: #fff;
     text-align: center;
     line-height: 26px;
-    background: var(--snow-snow);
-}
-.snow-state-snow .snow-state-icon::after {
-    content: '❄';
-}
-.snow-state-ice .snow-state-icon {
-    background: var(--snow-ice);
-}
-.snow-state-ice .snow-state-icon::after {
-    content: '◆';
-    font-size: 12px;
-}
-.snow-state-partly .snow-state-icon {
-    background: var(--snow-partly);
-}
-.snow-state-partly .snow-state-icon::after {
-    content: '◐';
-}
-.snow-state-cleared .snow-state-icon {
-    background: var(--snow-cleared);
-}
-.snow-state-cleared .snow-state-icon::after {
-    content: '✓';
 }
 .snow-state:has(input:checked) {
     border-color: var(--snow-ink);
     background: #e3edf6;
 }
 .snow-state:has(input:focus-visible) {
-    outline: 2px solid var(--snow-snow);
+    outline: 2px solid var(--snow-blue);
     outline-offset: 2px;
 }
 .snow-error {
@@ -427,7 +381,7 @@
     height: 72px;
     margin: 0 auto 16px;
     border-radius: 50%;
-    background: var(--snow-cleared);
+    background: #2e8b47;
     color: #fff;
     font-size: 40px;
     line-height: 72px;
