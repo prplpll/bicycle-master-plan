@@ -16,6 +16,47 @@ class Helper
         return false;
     }
 
+    /**
+     * The snow reports setup (map.snow) with its defaults, or null when it is switched off.
+     * Its layer is an ordinary marker layer: not editable, without types.
+     */
+    public static function snow(): ?array
+    {
+        $snow = config('map.snow');
+        if (! is_array($snow) or ! isset($snow['layer']) or ! isset(config('map.layers')[$snow['layer']])) {
+            return null;
+        }
+
+        return array_merge([
+            // the window the map opens with: 24h, 3d, 7d or season
+            'window' => '3d',
+            // how far back /snow/data goes, the "season" window
+            'season_days' => 120,
+            // older photos are refused, a report is about the path as it is now
+            'max_photo_age_hours' => 48,
+            // reports one visitor may send per hour
+            'rate_limit' => 10,
+            // the longer side of a stored photo, in pixels
+            'photo_size' => 1600,
+            // the map's local time, for photos whose EXIF time has no offset
+            'timezone' => 'Europe/Bratislava',
+        ], $snow);
+    }
+
+    public static function getSnowLayerId()
+    {
+        $snow = self::snow();
+
+        return $snow ? $snow['layer'] : false;
+    }
+
+    public static function isAdmin(): bool
+    {
+        $user = Auth::user();
+
+        return $user and in_array($user->email, config('map.admins', []), true);
+    }
+
     public static function getEditableLayerTypes()
     {
         if (self::getEditableLayerId()) {
@@ -49,7 +90,7 @@ class Helper
         } else {
             // default path to file in storage
             $path = 'storage/';
-            if ($layer_id == self::getEditableLayerId()) {
+            if ($layer_id == self::getEditableLayerId() or $layer_id == self::getSnowLayerId()) {
                 $path = $path . 'uploads/';
             } else {
                 $path = $path . 'photos/';

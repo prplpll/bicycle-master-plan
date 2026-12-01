@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\MasterplanController;
+use App\Http\Controllers\SnowController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [MasterplanController::class, 'map'])->name('map');
@@ -13,6 +14,14 @@ Route::prefix('data')->middleware('cache.headers:public;max_age=86400;immutable;
     Route::get('navigation', [MasterplanController::class, 'getNavigationSupport'])->name('data.navigation');
     Route::post('save', [MasterplanController::class, 'saveData'])->name('data.save');
     Route::post('edit', [MasterplanController::class, 'editData'])->name('data.edit');
+});
+
+// snow reports, see map.snow; outside the data group, whose day long caching would hide new reports
+Route::prefix('snow')->group(function () {
+    Route::get('/', [SnowController::class, 'form'])->name('snow');
+    Route::post('report', [SnowController::class, 'report'])->middleware('throttle:snow')->name('snow.report');
+    Route::get('data', [SnowController::class, 'data'])->middleware('cache.headers:public;max_age=60;etag')->name('snow.data');
+    Route::post('{id}/remove', [SnowController::class, 'remove'])->whereNumber('id')->name('snow.remove');
 });
 
 Route::prefix('refresh')->middleware(\App\Http\Middleware\RefreshAccess::class)->group(function () {

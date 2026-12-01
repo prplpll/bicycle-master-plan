@@ -1,0 +1,349 @@
+/*
+    The /snow page: a photo, where it was taken, what the path is like, send.
+
+    Where the photo was taken is found in this order:
+    1. the photo's own GPS (EXIF), read here before the photo is made smaller;
+    2. the phone's position, when the photo was just taken and the fix is good enough;
+    3. a pin the visitor sets by moving a small map under it.
+    The place can always be corrected on the map. Only a smaller copy of the photo is sent,
+    drawn on a canvas, so no metadata of the phone leaves it.
+*/
+(function() {
+    var config = window.SNOW;
+    // a phone fix worse than this (metres) is not used without asking
+    var GOOD_ACCURACY = 100;
+    // the phone's position stands for the photo's place only if the photo is this fresh
+    var FRESH_PHOTO = 15 * 60 * 1000;
+
+    var state = {
+        photo: null,
+        taken_at: null,
+        lat: null,
+        lon: null,
+        source: null,
+        accuracy: null,
+        picking: false,
+        sending: false
+    };
+    var map = null;
+
+    function $(id) {
+        return document.getElementById(id);
+    }
+
+    function show(id, visible) {
+        $(id).classList.toggle('d-none', !visible);
+    }
+
+    function translatePage() {
+        document.querySelectorAll('[data-i18n]').forEach(function(element) {
+            element.textContent = i18n(element.getAttribute('data-i18n'));
+        });
+    }
+
+    function showError(message) {
+        $('error').textContent = message;
+        show('error', !!message);
+    }
+
+    function formatTime(date) {
+        return new Intl.DateTimeFormat(config.language, {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}).format(date);
+    }
+
+    /* ---- photo ---- */
+
+    function onPhoto(event, from_camera) {
+        var file = event.target.files && event.target.files[0];
+        event.target.value = '';
+        if (!file) {
+            return;
+        }
+        showError('');
+        resetLocation();
+        // EXIF sits at the start of a JPEG, its block is at most 64 kB
+        file.slice(0, 512 * 1024).arrayBuffer().then(function(head) {
+            var exif = SnowCore.readExif(head);
+            var taken = SnowCore.photoTime(exif);
+            // a photo just taken with the camera button and without EXIF time was taken now
+            if (taken == null && from_camera) {
+                taken = new Date();
+            }
+            if (taken != null && Date.now() - taken.getTime() > config.max_photo_age_hours * 3600 * 1000) {
+                showError(i18n('The photo is older than %{hours} hours. Please report with a fresh photo.', {hours: config.max_photo_age_hours}));
+                return;
+            }
+            state.taken_at = taken;
+            return shrink(file, config.photo_size).then(function(blob) {
+                state.photo = blob;
+                $('preview-image').src = URL.createObjectURL(blob);
+                $('preview-time').textContent = taken ? i18n('Photo taken') + ' ' + formatTime(taken) : '';
+                show('preview', true);
+                show('step-location', true);
+                show('step-state', true);
+                show('send', true);
+                findLocation(exif, taken);
+                updateSend();
+            });
+        }).catch(function() {
+            showError(i18n('This photo cannot be read. Please try a JPG photo.'));
+        });
+    }
+
+    /*
+        A JPEG of at most @size pixels on its longer side. The browser turns the photo upright as it
+        draws it (EXIF orientation), and the canvas keeps no metadata.
+    */
+    function shrink(file, size) {
+        return new Promise(function(resolve, reject) {
+            var url = URL.createObjectURL(file);
+            var image = new Image();
+            image.onload = function() {
+                var scale = Math.min(1, size / Math.max(image.naturalWidth, image.naturalHeight));
+                var canvas = document.createElement('canvas');
+                canvas.width = Math.round(image.naturalWidth * scale);
+                canvas.height = Math.round(image.naturalHeight * scale);
+                canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+                URL.revokeObjectURL(url);
+                canvas.toBlob(function(blob) {
+                    blob ? resolve(blob) : reject(new Error('canvas'));
+                }, 'image/jpeg', 0.85);
+            };
+            image.onerror = function() {
+                URL.revokeObjectURL(url);
+                reject(new Error('decode'));
+            };
+            image.src = url;
+        });
+    }
+
+    /* ---- location ---- */
+
+    function resetLocation() {
+        state.lat = state.lon = state.source = state.accuracy = null;
+        state.picking = false;
+        show('picking', false);
+        $('picker').classList.remove('picking');
+    }
+
+    function findLocation(exif, taken) {
+        if (exif && exif.lat != null && SnowCore.inBoundingBox(config.bounding_box, exif.lat, exif.lon)) {
+            setLocation(exif.lat, exif.lon, 'exif');
+            return;
+        }
+        var fresh = taken == null || Date.now() - taken.getTime() < FRESH_PHOTO;
+        if (!navigator.geolocation) {
+            startPicking(null, 'none');
+            return;
+        }
+        setStatus('locating', i18n('Finding your location…'));
+        navigator.geolocation.getCurrentPosition(function(position) {
+            var lat = position.coords.latitude;
+            var lon = position.coords.longitude;
+            var inside = SnowCore.inBoundingBox(config.bounding_box, lat, lon);
+            if (fresh && inside && position.coords.accuracy <= GOOD_ACCURACY) {
+                setLocation(lat, lon, 'device', position.coords.accuracy);
+            } else {
+                // a vague fix or an older photo: start the pin near the visitor, they set it
+                startPicking(inside ? [lat, lon] : null, fresh ? 'vague' : 'old');
+            }
+        }, function() {
+            startPicking(null, 'denied');
+        }, {enableHighAccuracy: true, timeout: 12000, maximumAge: 60000});
+    }
+
+    function setStatus(kind, text, editable) {
+        var status = $('location-status');
+        status.className = 'snow-location-status snow-location-' + kind;
+        status.textContent = '';
+        var label = document.createElement('span');
+        label.textContent = text;
+        status.appendChild(label);
+        if (editable) {
+            var change = document.createElement('button');
+            change.type = 'button';
+            change.className = 'btn btn-link btn-sm';
+            change.textContent = i18n('Change');
+            change.addEventListener('click', function() {
+                startPicking([state.lat, state.lon], 'change');
+            });
+            status.appendChild(change);
+        }
+    }
+
+    function setLocation(lat, lon, source, accuracy) {
+        state.lat = lat;
+        state.lon = lon;
+        state.source = source;
+        state.accuracy = accuracy == undefined ? null : accuracy;
+        state.picking = false;
+        var texts = {
+            exif: i18n('Location from the photo'),
+            device: i18n('Your current location') + (accuracy ? ' (±' + Math.round(accuracy) + ' m)' : ''),
+            map: i18n('Location set on the map')
+        };
+        setStatus('found', '📍 ' + texts[source] + ' ✓', true);
+        show('picking', false);
+        $('picker').classList.remove('picking');
+        setMapInteractive(false);
+        ensureMap().setView([lat, lon], 17);
+        updateSend();
+    }
+
+    function startPicking(center, reason) {
+        state.picking = true;
+        state.lat = state.lon = state.source = null;
+        var texts = {
+            denied: i18n('The location is not available. Set the place on the map.'),
+            none: i18n('The location is not available. Set the place on the map.'),
+            vague: i18n('The location is not precise enough. Set the place on the map.'),
+            old: i18n('The photo has no location. Set the place on the map.'),
+            change: i18n('Set the place on the map.')
+        };
+        setStatus('picking', '📍 ' + texts[reason]);
+        show('picking', true);
+        $('picker').classList.add('picking');
+        var view = center || config.center;
+        setMapInteractive(true);
+        ensureMap().setView(view, center ? 17 : config.zoom);
+        updateSend();
+    }
+
+    function ensureMap() {
+        if (map) {
+            map.invalidateSize();
+            return map;
+        }
+        map = L.map('picker-map', {zoomControl: false, attributionControl: true, zoomSnap: 0.5});
+        L.tileLayer(config.tiles.url, config.tiles.options || {}).addTo(map);
+        L.control.zoom({position: 'bottomright'}).addTo(map);
+        setMapInteractive(false);
+        return map;
+    }
+
+    function setMapInteractive(on) {
+        if (!map) {
+            return;
+        }
+        ['dragging', 'touchZoom', 'doubleClickZoom', 'scrollWheelZoom', 'boxZoom', 'keyboard'].forEach(function(handler) {
+            if (map[handler]) {
+                on ? map[handler].enable() : map[handler].disable();
+            }
+        });
+        map.getContainer().classList.toggle('snow-map-locked', !on);
+    }
+
+    /* ---- send ---- */
+
+    function selectedState() {
+        var checked = document.querySelector('input[name=state]:checked');
+        return checked ? checked.value : null;
+    }
+
+    function updateSend() {
+        $('send').disabled = state.sending || !state.photo || state.lat == null || !selectedState();
+    }
+
+    function send() {
+        if ($('send').disabled) {
+            return;
+        }
+        state.sending = true;
+        updateSend();
+        showError('');
+        $('send').textContent = i18n('Sending…');
+        var data = new FormData();
+        data.append('photo', state.photo, 'snow.jpg');
+        data.append('state', selectedState());
+        data.append('lat', state.lat.toFixed(7));
+        data.append('lon', state.lon.toFixed(7));
+        data.append('location_source', state.source);
+        if (state.taken_at) {
+            data.append('taken_at', state.taken_at.toISOString());
+        }
+        fetch(config.report_url, {
+            method: 'POST',
+            body: data,
+            headers: {
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content
+            },
+            credentials: 'same-origin'
+        }).then(function(response) {
+            return response.json().catch(function() {
+                return {};
+            }).then(function(body) {
+                return {status: response.status, body: body};
+            });
+        }).then(function(result) {
+            if (result.status == 200 && result.body.success) {
+                done(result.body);
+                return;
+            }
+            showError(errorText(result));
+        }).catch(function() {
+            showError(i18n('Sending failed. Please try again.'));
+        }).finally(function() {
+            state.sending = false;
+            $('send').textContent = i18n('Send report');
+            updateSend();
+        });
+    }
+
+    function errorText(result) {
+        if (result.status == 429) {
+            return i18n('Too many reports from here. Please try again later.');
+        }
+        var errors = result.body && result.body.errors ? result.body.errors : {};
+        var codes = [].concat(errors.lat || [], errors.taken_at || []);
+        if (codes.indexOf('outside_area') != -1) {
+            return i18n('The place is outside the area of the map.');
+        }
+        if (codes.indexOf('photo_too_old') != -1) {
+            return i18n('The photo is older than %{hours} hours. Please report with a fresh photo.', {hours: config.max_photo_age_hours});
+        }
+        if (codes.indexOf('no_location') != -1) {
+            return i18n('Set the place on the map.');
+        }
+        return i18n('Sending failed. Please try again.');
+    }
+
+    function done(body) {
+        var hash = '#map=18/' + body.lat.toFixed(5) + '/' + body.lon.toFixed(5) + '&l=' + config.layer + '&m=' + body.id;
+        $('show-on-map').href = config.map_url.replace(/\/$/, '') + '/' + hash;
+        show('snow-form', false);
+        show('snow-done', true);
+        window.scrollTo(0, 0);
+    }
+
+    function again() {
+        state.photo = null;
+        state.taken_at = null;
+        resetLocation();
+        document.querySelectorAll('input[name=state]').forEach(function(input) {
+            input.checked = false;
+        });
+        ['preview', 'step-location', 'step-state', 'send', 'error'].forEach(function(id) {
+            show(id, false);
+        });
+        show('snow-done', false);
+        show('snow-form', true);
+        updateSend();
+    }
+
+    $('photo-camera').addEventListener('change', function(event) {
+        onPhoto(event, true);
+    });
+    $('photo-gallery').addEventListener('change', function(event) {
+        onPhoto(event, false);
+    });
+    $('picked').addEventListener('click', function() {
+        var center = map.getCenter();
+        setLocation(center.lat, center.lng, 'map');
+    });
+    document.querySelectorAll('input[name=state]').forEach(function(input) {
+        input.addEventListener('change', updateSend);
+    });
+    $('send').addEventListener('click', send);
+    $('again').addEventListener('click', again);
+    translatePage();
+})();

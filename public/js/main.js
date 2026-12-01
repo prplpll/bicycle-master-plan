@@ -804,10 +804,16 @@ function fetchLayer(layer_id, type) {
     if (type) {
         url = url + '/' + type;
     }
+    // snow reports change by the minute, the day cached layer data would hide new ones
+    var is_snow = typeof snow != 'undefined' && snow.isLayer(layer_id);
+    if (is_snow) {
+        url = snow.dataUrl();
+    }
     fetch(url, {
         headers: {
             'Accept': 'application/json'
-        }
+        },
+        cache: is_snow ? 'no-cache' : 'default'
     }).then(function(response) {
         return response.json();
     }).then(function(data) {
@@ -963,6 +969,10 @@ function parseLayer(data, layer_id, type) {
         parsePaths(data, layer_id, type);
         parseMarkers(data, layer_id, type);
         core.layers_parsed[parsed_key] = true;
+        // only the reports of the chosen time window stay on the layer
+        if (typeof snow != 'undefined' && snow.isLayer(layer_id)) {
+            snow.onParsed();
+        }
     }
     showLayer(layer_id, type);
 }
@@ -1359,6 +1369,9 @@ function parseMarkers(data, layer_id, type) {
     for (var marker_key in data.markers) {
         var marker = data.markers[marker_key];
         var marker_content = '<div class="marker ';
+        if (typeof snow != 'undefined' && snow.isLayer(layer_id)) {
+            marker_content = marker_content + snow.markerClasses(marker) + ' ';
+        }
         if (core.config.layers[layer_id].class) {
             marker_content = marker_content + normalize(core.config.layers[layer_id].class) + ' '
         }
@@ -1727,6 +1740,9 @@ function getDateFormatter() {
     server from the city's own sheets and feeds, with their markup.
 */
 function buildMarkerContent(marker, layer_id, signs) {
+    if (typeof snow != 'undefined' && snow.isLayer(layer_id)) {
+        return snow.buildContent(marker, layer_id);
+    }
     var content = '';
     var user_layer = layer_id == core.editable_layer_id;
     var has_name = (marker.name != undefined && marker.name) || (marker.info != undefined && marker.info.name != undefined && marker.info.name);
@@ -1961,7 +1977,8 @@ function getFilename(layer_id, filename, thumb = true) {
     } else {
         // default path to file in storage
         path = 'storage/';
-        if (layer_id == core.editable_layer_id) {
+        // uploaded by visitors: the editable layer and snow reports
+        if (layer_id == core.editable_layer_id || (typeof snow != 'undefined' && snow.isLayer(layer_id))) {
             path = path + 'uploads/';
         } else {
             path = path + 'photos/';

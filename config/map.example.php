@@ -225,6 +225,40 @@ return [
             ],
         ],
     */
+    /*
+        // OPTIONAL: SNOW REPORTS (app/Http/Controllers/SnowController.php, public/js/snow.js, /snow)
+        //
+        // Visitors send a photo of a bike path that is not cleared from the /snow page; it is shown
+        // on the map at once, admins remove what does not belong there. Switched off while 'snow' is
+        // missing. Run php artisan migrate once (taken_at, location_source on markers).
+
+        // 1. An ordinary marker layer in 'layers' above: not editable and without types (the state
+        //    of the path is the marker type, the map draws it itself). Its name is its legend:
+
+        98 => [
+            'type'  => 'marker',
+            'name'  => 'Winter maintenance<br><span class="snow-legend snow-state-1"></span> Snow <span class="snow-legend snow-state-2"></span> Ice<br><span class="snow-legend snow-state-3"></span> Partly <span class="snow-legend snow-state-4"></span> Cleared',
+            'class' => 'snow',
+        ],
+
+        // 2. The snow block; every key but layer is optional, the defaults are shown:
+
+        'snow' => [
+            'layer' => 98,
+            // the time window the map opens with: 24h, 3d, 7d or season
+            'window' => '3d',
+            // how many days back the season goes
+            'season_days' => 120,
+            // older photos are refused
+            'max_photo_age_hours' => 48,
+            // reports one visitor (IP address) may send per hour
+            'rate_limit' => 10,
+            // longer side of a stored photo, in pixels
+            'photo_size' => 1600,
+            // local time of photos whose EXIF time has no offset
+            'timezone' => 'Europe/Bratislava',
+        ],
+    */
     // map administrators - array of emails (login via oauth2 / google)
     'admins'         => ['somebody@example.com'],
     // the /refresh/* routes need ?token= matching this (MAP_REFRESH_TOKEN in .env), or a logged in admin
