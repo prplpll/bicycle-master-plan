@@ -23,7 +23,9 @@
         source: null,
         accuracy: null,
         picking: false,
-        sending: false
+        sending: false,
+        // counts photo picks, see onPhoto()
+        pick: 0
     };
     var map = null;
 
@@ -58,15 +60,26 @@
         if (!file) {
             return;
         }
-        showError('');
-        resetLocation();
+        // the newest pick wins: what an earlier one finds out later is dropped
+        var pick = ++state.pick;
+        clearPhoto();
         // EXIF sits at the start of a JPEG, its block is at most 64 kB
         file.slice(0, 512 * 1024).arrayBuffer().then(function(head) {
+            if (pick != state.pick) {
+                return;
+            }
             var exif = SnowCore.readExif(head);
             var taken = SnowCore.photoTime(exif);
+            // the phone's position may stand for the photo's place only when the time is the photo's own
+            var known_time = taken != null || from_camera;
             // a photo just taken with the camera button and without EXIF time was taken now
             if (taken == null && from_camera) {
                 taken = new Date();
+            }
+            // a gallery photo without EXIF time (sent through a messenger, a screenshot): the file's date,
+            // which is when it arrived rather than when it was taken, good enough to refuse old ones
+            if (taken == null && file.lastModified) {
+                taken = new Date(file.lastModified);
             }
             if (taken != null && Date.now() - taken.getTime() > config.max_photo_age_hours * 3600 * 1000) {
                 showError(i18n('The photo is older than %{hours} hours. Please report with a fresh photo.', {hours: config.max_photo_age_hours}));
@@ -74,6 +87,9 @@
             }
             state.taken_at = taken;
             return shrink(file, config.photo_size).then(function(blob) {
+                if (pick != state.pick) {
+                    return;
+                }
                 state.photo = blob;
                 $('preview-image').src = URL.createObjectURL(blob);
                 $('preview-time').textContent = taken ? i18n('Photo taken') + ' ' + formatTime(taken) : '';
@@ -81,12 +97,26 @@
                 show('step-location', true);
                 show('step-state', true);
                 show('send', true);
-                findLocation(exif, taken);
+                findLocation(exif, known_time ? taken : null, pick);
                 updateSend();
             });
         }).catch(function() {
-            showError(i18n('This photo cannot be read. Please try a JPG photo.'));
+            if (pick == state.pick) {
+                showError(i18n('This photo cannot be read. Please try a JPG photo.'));
+            }
         });
+    }
+
+    // back to the start: no photo, no place, nothing to send
+    function clearPhoto() {
+        state.photo = null;
+        state.taken_at = null;
+        showError('');
+        resetLocation();
+        ['preview', 'step-location', 'step-state', 'send'].forEach(function(id) {
+            show(id, false);
+        });
+        updateSend();
     }
 
     /*
@@ -125,18 +155,22 @@
         $('picker').classList.remove('picking');
     }
 
-    function findLocation(exif, taken) {
+    function findLocation(exif, taken, pick) {
         if (exif && exif.lat != null && SnowCore.inBoundingBox(config.bounding_box, exif.lat, exif.lon)) {
             setLocation(exif.lat, exif.lon, 'exif');
             return;
         }
-        var fresh = taken == null || Date.now() - taken.getTime() < FRESH_PHOTO;
+        // where the phone is now says where the photo was taken only if it was just taken
+        var fresh = taken != null && Date.now() - taken.getTime() < FRESH_PHOTO;
         if (!navigator.geolocation) {
             startPicking(null, 'none');
             return;
         }
         setStatus('locating', i18n('Finding your location…'));
         navigator.geolocation.getCurrentPosition(function(position) {
+            if (pick != state.pick) {
+                return;
+            }
             var lat = position.coords.latitude;
             var lon = position.coords.longitude;
             var inside = SnowCore.inBoundingBox(config.bounding_box, lat, lon);
@@ -147,7 +181,9 @@
                 startPicking(inside ? [lat, lon] : null, fresh ? 'vague' : 'old');
             }
         }, function() {
-            startPicking(null, 'denied');
+            if (pick == state.pick) {
+                startPicking(null, 'denied');
+            }
         }, {enableHighAccuracy: true, timeout: 12000, maximumAge: 60000});
     }
 
@@ -318,7 +354,10 @@
             return i18n('Too many reports from here. Please try again later.');
         }
         var errors = result.body && result.body.errors ? result.body.errors : {};
-        var codes = [].concat(errors.lat || [], errors.taken_at || []);
+        var codes = [].concat(errors.lat || [], errors.taken_at || [], errors.photo || []);
+        if (codes.indexOf('photo_too_large') != -1) {
+            return i18n('This photo cannot be read. Please try a JPG photo.');
+        }
         if (codes.indexOf('outside_area') != -1) {
             return i18n('The place is outside the area of the map.');
         }
@@ -340,18 +379,13 @@
     }
 
     function again() {
-        state.photo = null;
-        state.taken_at = null;
-        resetLocation();
+        state.pick++;
+        clearPhoto();
         document.querySelectorAll('input[name=state]').forEach(function(input) {
             input.checked = false;
         });
-        ['preview', 'step-location', 'step-state', 'send', 'error'].forEach(function(id) {
-            show(id, false);
-        });
         show('snow-done', false);
         show('snow-form', true);
-        updateSend();
     }
 
     $('photo-camera').addEventListener('change', function(event) {

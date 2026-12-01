@@ -1713,7 +1713,8 @@ function getMarkerContent(marker_id) {
     if (marker_layer == undefined) {
         return '';
     }
-    if (marker_layer.options.content == undefined) {
+    // a snow report says "2 hours ago" and lists the reports around it, so it is written anew each time
+    if (marker_layer.options.content == undefined || (typeof snow != 'undefined' && snow.isLayer(marker_layer.options.layer_id))) {
         marker_layer.options.content = buildMarkerContent(marker_layer.options.marker_data, marker_layer.options.layer_id, marker_layer.options.signs);
     }
     return marker_layer.options.content;

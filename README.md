@@ -280,9 +280,9 @@ A one-screen page for phones, linked from the map's snow panel:
 1. **Take a photo** (opens the camera) or choose one from the gallery.
 2. **Where:** read from the photo's EXIF GPS; if it has none, the phone's position is used when the photo was just taken and the fix is better than 100 m; otherwise a small map opens and the visitor moves it under a pin. The place can always be corrected on that map.
 3. **What the path is like:** snow, ice / frozen, partly cleared, cleared.
-4. **Send.** The report is on the map at once (`approved` = 1). Admins remove one from its sidebar (*Remove report*, sets `deleted`).
+4. **Send.** The report is on the map at once (`approved` = 1). Admins remove one from its sidebar (*Remove report*: sets `deleted` and deletes the photo file).
 
-The browser reads the position and the time the photo was taken, then sends only a smaller copy drawn on a canvas, so the phone's metadata never leaves it. Photos older than `max_photo_age_hours` and places outside `bounding_box` are refused. The page itself has no map to learn and no form fields to type into.
+The browser reads the position and the time the photo was taken, then sends only a smaller copy drawn on a canvas, so the phone's metadata never leaves it. Photos older than `max_photo_age_hours` are refused: their age is the EXIF time, or else the file's date (a photo without either, from another sender, is taken as sent now). Places outside `bounding_box`, pictures over 16 megapixels, and photos with no position and no place set are refused too. The phone's position is only used for a photo known to be just taken. One visitor (IP address) may send `rate_limit` reports an hour; refused ones do not count. The page itself has no map to learn and no form fields to type into.
 
 `/snow/report` is protected against cross-site requests like the rest of the app (CSRF token from the page; the page renews an expired one by itself). Another sender inside the app, such as a future chat bot route, can create reports the same way with `photo`, `state` (1 snow, 2 ice, 3 partly cleared, 4 cleared) and optionally `lat`, `lon`, `location_source` (`exif`, `device`, `map`), `taken_at` (ISO 8601). Without `lat`/`lon` the photo's own GPS is used.
 

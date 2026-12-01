@@ -95,11 +95,9 @@ var snow = (function() {
             removeTapLayer(layerKey());
         }
         var range = SnowCore.windowRange(current);
-        var shown = 0;
         snowMarkers().forEach(function(marker) {
             var visible = SnowCore.inWindow(marker.options.marker_data, range) || String(marker.options.orig_id) === String(core.options.marker_id);
             if (visible) {
-                shown++;
                 if (!group.hasLayer(marker)) {
                     group.addLayer(marker);
                 }
@@ -110,7 +108,7 @@ var snow = (function() {
         if (tapped) {
             addTapLayer(layerKey());
         }
-        updateControl(shown);
+        updateControl();
     }
 
     function setWindow(mode) {
@@ -124,7 +122,7 @@ var snow = (function() {
 
     /* ---- the control: time windows, a day, and a way to report ---- */
 
-    function updateControl(shown) {
+    function updateControl() {
         if (settings == null) {
             return;
         }
@@ -149,13 +147,8 @@ var snow = (function() {
         var day = container.querySelector('input[type=date]');
         day.classList.toggle('active', WINDOWS.indexOf(current) == -1);
         day.value = WINDOWS.indexOf(current) == -1 ? current : '';
-        if (typeof shown != 'number') {
-            var range = SnowCore.windowRange(current);
-            shown = snowMarkers().filter(function(marker) {
-                return SnowCore.inWindow(marker.options.marker_data, range);
-            }).length;
-        }
-        container.querySelector('.snow-filter-count').textContent = i18n('%{n} reports', {n: shown});
+        // what is on the layer, so the number always matches the map
+        container.querySelector('.snow-filter-count').textContent = i18n('%{n} reports', {n: core.layers[layerKey()].getLayers().length});
     }
 
     function buildControl() {

@@ -18,6 +18,9 @@ use Illuminate\Support\Str;
 */
 class SnowPhoto
 {
+    // GD keeps about 4 bytes a pixel: 16 MP is some 64 MB, within PHP's usual 128 MB with room for the copy
+    public const MAX_PIXELS = 16000000;
+
     /**
      * Position and time from the photo's EXIF, each null when missing.
      *
@@ -114,7 +117,7 @@ class SnowPhoto
         if ($image === null) {
             return basename(Storage::putFile('public/uploads', $file));
         }
-        $image = self::upright($image, $orientation);
+        // made smaller first, so that turning it upright works on the small copy
         $width = imagesx($image);
         $height = imagesy($image);
         $scale = min(1, $size / max($width, $height));
@@ -124,6 +127,7 @@ class SnowPhoto
                 $image = $resized;
             }
         }
+        $image = self::upright($image, $orientation);
         $name = 'snow-'.Str::random(32).'.jpg';
         ob_start();
         imagejpeg($image, null, 82);

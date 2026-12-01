@@ -7,6 +7,8 @@ use App\Models\Marker;
 use App\Services\SnowPhoto;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -43,7 +45,17 @@ class SnowController extends Controller
             'location_source' => ['nullable', Rule::in(self::LOCATION_SOURCES)],
             'taken_at' => 'nullable|date',
         ]);
+        // only reports that are saved count, so a rider whose first tries were refused can still send
+        $limit_key = 'snow-report:'.$request->ip();
+        if (RateLimiter::tooManyAttempts($limit_key, (int) $snow['rate_limit'])) {
+            return response()->json(['message' => 'too_many'], 429);
+        }
         $file = $request->file('photo');
+        // the size is read from the header: a small file can claim a huge picture that GD would run out of memory on
+        $size = @getimagesize($file->getRealPath());
+        if (! $size or $size[0] * $size[1] > SnowPhoto::MAX_PIXELS) {
+            throw ValidationException::withMessages(['photo' => 'photo_too_large']);
+        }
         $exif = SnowPhoto::read($file->getRealPath());
 
         // where: what the page worked out, otherwise the photo's own GPS
@@ -97,6 +109,7 @@ class SnowController extends Controller
         $marker->taken_at = $taken_at;
         $marker->location_source = $source;
         $marker->save();
+        RateLimiter::hit($limit_key, 3600);
 
         return response()->json(['success' => 1, 'id' => $marker->id, 'lat' => $lat, 'lon' => $lon]);
     }
@@ -125,6 +138,10 @@ class SnowController extends Controller
         $marker = Marker::where(['id' => $id, 'layer_id' => $snow['layer']])->firstOrFail();
         $marker->deleted = 1;
         $marker->save();
+        // the photo is what may not be shown (a face, a number plate), so it goes too, not only the marker
+        if ($marker->filename) {
+            Storage::delete('public/uploads/'.$marker->filename);
+        }
 
         return response()->json(['success' => 1]);
     }

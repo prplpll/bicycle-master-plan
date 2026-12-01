@@ -19,7 +19,7 @@ Route::prefix('data')->middleware('cache.headers:public;max_age=86400;immutable;
 // snow reports, see map.snow; outside the data group, whose day long caching would hide new reports
 Route::prefix('snow')->group(function () {
     Route::get('/', [SnowController::class, 'form'])->name('snow');
-    Route::post('report', [SnowController::class, 'report'])->middleware('throttle:snow')->name('snow.report');
+    Route::post('report', [SnowController::class, 'report'])->name('snow.report');
     Route::get('data', [SnowController::class, 'data'])->middleware('cache.headers:public;max_age=60;etag')->name('snow.data');
     Route::post('{id}/remove', [SnowController::class, 'remove'])->whereNumber('id')->name('snow.remove');
 });

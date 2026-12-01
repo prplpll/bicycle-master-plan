@@ -23,6 +23,8 @@ class SnowReportTest extends TestCase
         parent::setUp();
         Storage::fake('local');
         config([
+            // rate limits counted in memory, per test, not in the app's file cache
+            'cache.limiter' => 'array',
             'map.layers.98' => ['type' => 'marker', 'name' => 'Snow', 'class' => 'snow'],
             'map.snow' => ['layer' => 98, 'rate_limit' => 1000],
             'map.admins' => ['admin@example.com'],
@@ -87,6 +89,29 @@ class SnowReportTest extends TestCase
         $this->assertSame(0, Marker::count());
     }
 
+    public function test_a_small_file_claiming_a_huge_picture_is_refused_before_decoding()
+    {
+        // a PNG header saying 20000 x 20000 pixels, about 1.6 GB for GD, in a few dozen bytes
+        $path = tempnam(sys_get_temp_dir(), 'snow').'.png';
+        $ihdr = 'IHDR'.pack('NNCCCCC', 20000, 20000, 8, 2, 0, 0, 0);
+        file_put_contents($path, "\x89PNG\r\n\x1a\n".pack('N', 13).$ihdr.pack('N', crc32($ihdr)).pack('N', 0).'IEND'.pack('N', crc32('IEND')));
+        $photo = new UploadedFile($path, 'huge.png', 'image/png', null, true);
+        $this->postJson('/snow/report', ['photo' => $photo, 'state' => 1, 'lat' => 48.1486, 'lon' => 17.1077])
+            ->assertStatus(422)->assertJsonPath('errors.photo.0', 'photo_too_large');
+        $this->assertSame(0, Marker::count());
+    }
+
+    public function test_only_saved_reports_count_towards_the_limit()
+    {
+        config(['map.snow.rate_limit' => 2]);
+        $this->report(['lat' => 48.7164, 'lon' => 21.2611])->assertStatus(422);
+        $this->report(['lat' => 48.7164, 'lon' => 21.2611])->assertStatus(422);
+        $this->report(['lat' => 48.1486, 'lon' => 17.1077])->assertOk();
+        $this->report(['lat' => 48.1486, 'lon' => 17.1077])->assertOk();
+        $this->report(['lat' => 48.1486, 'lon' => 17.1077])->assertStatus(429);
+        $this->assertSame(2, Marker::count());
+    }
+
     public function test_a_photo_time_in_the_future_becomes_now()
     {
         $this->report(['lat' => 48.1486, 'lon' => 17.1077, 'taken_at' => '2026-12-05T08:00:00Z'])->assertOk();
@@ -109,6 +134,8 @@ class SnowReportTest extends TestCase
         $this->actingAs($admin)->get('/')->assertOk()->assertSee('"admin":true', false);
         $this->actingAs($admin)->postJson("/snow/{$marker->id}/remove")->assertOk()->assertJson(['success' => 1]);
         $this->assertSame(1, (int) $marker->fresh()->deleted);
+        // the photo is no longer served either
+        Storage::disk('local')->assertMissing('public/uploads/'.$marker->filename);
         $this->getJson('/snow/data')->assertOk()->assertJsonCount(0, 'markers');
     }
 
