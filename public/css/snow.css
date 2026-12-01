@@ -48,10 +48,22 @@
 .leaflet-marker-icon .marker.snow-state-4::after {
     content: '✓';
 }
+/*
+    main.css shrinks markers when zoomed out (to a fifth at city scale), fine for a thousand
+    bike stands. A handful of snow reports is the point of the city view, so they keep their size.
+*/
+#map .leaflet-marker-icon .marker.snow-report {
+    transform: none;
+}
+#map.z10 .leaflet-marker-icon .marker.snow-report,
+#map.z11 .leaflet-marker-icon .marker.snow-report,
+#map.z12 .leaflet-marker-icon .marker.snow-report {
+    transform: scale(.75);
+}
 /* reports older than a day stay readable, but step back */
-.leaflet-marker-icon .marker.snow-older {
-    opacity: .55;
-    transform: scale(.85);
+#map .leaflet-marker-icon .marker.snow-report.snow-older {
+    opacity: .6;
+    transform: scale(.8);
 }
 
 /* legend swatches in the layer's name */
@@ -172,6 +184,25 @@
     grid-template-columns: auto 1fr;
     gap: 2px 12px;
     margin: 0 0 12px;
+}
+.snow-timeline td {
+    vertical-align: middle;
+}
+.snow-timeline tr[data-snow-id] {
+    cursor: pointer;
+}
+.snow-timeline tr.current {
+    background: #e3edf6;
+    cursor: default;
+}
+.snow-timeline .snow-badge {
+    font-size: 12px;
+}
+.snow-timeline img {
+    width: 64px;
+    height: 44px;
+    object-fit: cover;
+    margin: 0;
 }
 .snow-sidebar dt {
     font-weight: normal;

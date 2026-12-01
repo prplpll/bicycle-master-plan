@@ -214,6 +214,7 @@ translation = {
         "from the photo": "z fotky",
         "phone location": "poloha telefónu",
         "set on the map": "vybraná na mape",
-        "Remove report": "Odstrániť hlásenie"
+        "Remove report": "Odstrániť hlásenie",
+        "At this spot": "Na tomto mieste"
     }
 }

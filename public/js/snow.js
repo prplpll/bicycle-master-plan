@@ -41,6 +41,7 @@ var snow = (function() {
         });
         map.on('overlayadd overlayremove', updateControl);
         document.addEventListener('click', onRemoveClick);
+        document.addEventListener('click', onTimelineClick);
     }
 
     function layerKey() {
@@ -147,9 +148,7 @@ var snow = (function() {
         });
         var day = container.querySelector('input[type=date]');
         day.classList.toggle('active', WINDOWS.indexOf(current) == -1);
-        if (WINDOWS.indexOf(current) == -1) {
-            day.value = current;
-        }
+        day.value = WINDOWS.indexOf(current) == -1 ? current : '';
         if (typeof shown != 'number') {
             var range = SnowCore.windowRange(current);
             shown = snowMarkers().filter(function(marker) {
@@ -235,11 +234,53 @@ var snow = (function() {
         if (sources[marker.location_source]) {
             content = content + '<dt>' + i18n('Location') + '</dt><dd>' + i18n(sources[marker.location_source]) + '</dd>';
         }
-        content = content + '</dl>';
+        content = content + '</dl>' + buildTimeline(marker, layer_id);
         if (settings.admin) {
             content = content + '<button type="button" class="btn btn-outline-danger btn-sm snow-remove" data-id="' + escapeHtml(String(marker.id)) + '">' + i18n('Remove report') + '</button>';
         }
         return content + '</div>';
+    }
+
+    /*
+        How the spot changed: every report of the season within NEARBY metres, whatever the time
+        window, newest first. A row opens that report.
+    */
+    var NEARBY = 30;
+
+    function buildTimeline(marker, layer_id) {
+        var here = L.latLng(marker.lat, marker.lon);
+        var rows = snowMarkers().filter(function(other) {
+            return here.distanceTo(other.getLatLng()) <= NEARBY;
+        }).map(function(other) {
+            return other.options.marker_data;
+        }).sort(function(a, b) {
+            return SnowCore.reportTime(b) - SnowCore.reportTime(a);
+        });
+        if (rows.length < 2) {
+            return '';
+        }
+        var format = new Intl.DateTimeFormat(core.config.language, {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+        var html = '<strong>' + i18n('At this spot') + '</strong><table class="table table-sm snow-timeline">';
+        rows.forEach(function(row) {
+            var time = SnowCore.reportTime(row);
+            var current_row = String(row.id) === String(marker.id);
+            html = html + '<tr data-snow-id="' + escapeHtml(String(row.id)) + '"' + (current_row ? ' class="current"' : '') + '><td>' + (time != null ? escapeHtml(format.format(new Date(time))) : '') + '</td>';
+            html = html + '<td><span class="snow-badge snow-state-' + escapeHtml(String(row.type)) + '">' + escapeHtml(stateName(row.type)) + '</span></td>';
+            html = html + '<td>' + (row.filename ? '<img src="' + safeUrl(getFilename(layer_id, row.filename)) + '" alt="" loading="lazy">' : '') + '</td></tr>';
+        });
+        return html + '</table>';
+    }
+
+    function onTimelineClick(event) {
+        var row = event.target.closest ? event.target.closest('.snow-timeline tr[data-snow-id]') : null;
+        if (!row || row.classList.contains('current')) {
+            return;
+        }
+        var id = row.getAttribute('data-snow-id');
+        // an older report may be outside the window: it is shown while open (see apply)
+        core.options.marker_id = id;
+        apply();
+        openMarker(id);
     }
 
     // admins take down a report that does not belong on the map
