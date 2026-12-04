@@ -243,11 +243,13 @@ html.snow-page body {
     padding-left: 15px;
     padding-right: 15px;
 }
-/* small, so that the place, the state and Send fit on a phone without much scrolling */
+/* small, so that the place, the state and Send fit on a phone, but the whole photo, upright or wide */
 .snow-preview {
-    width: 100%;
-    max-height: 140px;
-    object-fit: cover;
+    display: block;
+    width: auto;
+    max-width: 100%;
+    max-height: 180px;
+    margin: 0 auto;
 }
 /* the status's green, darker than Bootstrap's for daylight (7:1 on white) */
 .snow-location-status.text-success {
@@ -317,4 +319,8 @@ html.snow-page body {
     gap: 8px;
     text-align: left;
     white-space: normal;
+}
+/* a long label (Slovak) must not squeeze the circle into an oval */
+.snow-state .snow-marker {
+    flex-shrink: 0;
 }

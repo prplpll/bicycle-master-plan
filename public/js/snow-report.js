@@ -96,12 +96,19 @@
                     return;
                 }
                 state.photo = blob;
-                $('preview-image').src = URL.createObjectURL(blob);
+                var image = $('preview-image');
+                image.src = URL.createObjectURL(blob);
                 $('preview-time').textContent = taken ? i18n('Photo taken') + ' ' + SnowCore.formatTime(taken, config.language, true) : '';
                 show('preview', true);
-                show('step-location', true);
-                findLocation(exif, known_time ? taken : null, pick);
-                updateSend();
+                // the photo takes its room first, so that scrolling to the next step lands right
+                return image.decode().catch(function() {}).then(function() {
+                    if (pick != state.pick) {
+                        return;
+                    }
+                    show('step-location', true);
+                    findLocation(exif, known_time ? taken : null, pick);
+                    updateSend();
+                });
             });
         }).catch(function() {
             if (pick == state.pick) {

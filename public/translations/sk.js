@@ -195,7 +195,7 @@ translation = {
         "Cleared": "Odhrnuté",
         "Send report": "Odoslať hlásenie",
         "Sending…": "Odosielam…",
-        "Thank you! The report is on the map.": "Ďakujeme! Hlásenie je už na mape.",
+        "Thank you! The report is on the map.": "Ďakujeme! Hlásenie je na mape.",
         "Show on the map": "Zobraziť na mape",
         "Report another": "Nahlásiť ďalšie",
         "The photo is older than %{hours} hours. Please report with a fresh photo.": "Fotka je staršia ako %{hours} hodín. Nahláste, prosím, s čerstvou fotkou.",
