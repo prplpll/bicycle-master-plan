@@ -132,6 +132,13 @@
 
 /* ---------- the /snow page: one column, large buttons for gloves ---------- */
 
+/* main.css fixes the page to the screen for the full screen map; this page is longer and scrolls */
+html.snow-page,
+html.snow-page body {
+    height: auto;
+    overflow: auto;
+}
+
 .snow-main {
     max-width: 520px;
     margin: 0 auto;

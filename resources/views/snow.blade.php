@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{config('map.language')}}">
+<html lang="{{config('map.language')}}" class="snow-page">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -12,7 +12,7 @@
         <link rel="stylesheet" href="{{asset(config('map.stylesheet'))}}">
         <link rel="stylesheet" href="{{asset('css/snow.css')}}?v={{filemtime(public_path('css/snow.css'))}}">
     </head>
-    <body class="snow-page">
+    <body>
         <header class="bg-light border-bottom">
             <div class="snow-main py-2">
                 <a href="{{route('map')}}" class="btn btn-link btn-sm px-0">‹ <span data-i18n="Map">Map</span></a>
