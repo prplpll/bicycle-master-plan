@@ -171,6 +171,10 @@ var snow = (function() {
                 setWindow(day.value);
             }
         });
+        // what a pale marker means, with one to show it
+        var older = L.DomUtil.create('div', 'snow-filter-older small text-muted', container);
+        L.DomUtil.create('span', 'snow-marker snow-state-1 snow-older', older).setAttribute('aria-hidden', 'true');
+        L.DomUtil.create('span', '', older).textContent = ' ' + i18n('Pale: older than 24 hours');
         var report = L.DomUtil.create('a', 'btn btn-sm btn-primary btn-block mt-2', container);
         report.href = 'snow';
         report.textContent = '+ ' + i18n('Report a snowy path');

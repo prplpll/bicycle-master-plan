@@ -217,6 +217,7 @@ translation = {
         "Remove report": "Odstrániť hlásenie",
         "At this spot": "Na tomto mieste",
         "Click again to remove.": "Kliknite znova na odstránenie.",
-        "Reporting is closed until": "Hlásenia sa opäť otvoria"
+        "Reporting is closed until": "Hlásenia sa opäť otvoria",
+        "Pale: older than 24 hours": "Bledé: staršie ako 24 hodín"
     }
 }

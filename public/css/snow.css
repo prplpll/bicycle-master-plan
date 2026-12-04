@@ -86,16 +86,36 @@
     display: flex;
     justify-content: space-between;
     align-items: baseline;
+    gap: 8px;
     font-weight: bold;
     margin-bottom: 6px;
 }
 .snow-filter-count {
     font-weight: normal;
 }
+/* the four windows on one line in every language: they share the width, with less padding */
 .snow-filter-windows {
     display: flex;
-    flex-wrap: wrap;
     gap: 4px;
+}
+.snow-filter-windows .btn {
+    flex: 1 1 auto;
+    padding-left: 0.3rem;
+    padding-right: 0.3rem;
+    white-space: nowrap;
+}
+/* the pale marker in the panel, as on the map but small */
+.snow-filter-older {
+    margin-top: 6px;
+}
+.snow-filter-older .snow-marker {
+    width: 1.5em;
+    height: 1.5em;
+    line-height: calc(1.5em - 2px);
+    border-width: 1px;
+    font-size: 0.75em;
+    box-shadow: none;
+    opacity: 0.6;
 }
 .snow-filter-day {
     display: flex;

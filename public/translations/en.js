@@ -217,6 +217,7 @@ translation = {
         "Remove report": "Remove report",
         "At this spot": "At this spot",
         "Click again to remove.": "Click again to remove.",
-        "Reporting is closed until": "Reporting is closed until"
+        "Reporting is closed until": "Reporting is closed until",
+        "Pale: older than 24 hours": "Pale: older than 24 hours"
     }
 }
