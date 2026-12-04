@@ -57,9 +57,11 @@
     On the map: centred on Leaflet's 12 px div icon. main.css shrinks markers when zoomed out (to a
     fifth at city scale), fine for a thousand bike stands; a handful of snow reports is the point of
     the city view, so they keep their size, a bit smaller only below zoom 13. Reports older than a day
-    stay readable, but step back.
+    stay readable, but step back. The marker is main.css's .marker too: .marker.snow-marker outranks
+    main.css's zoom rules whatever order the stylesheets load in.
 */
-#map .leaflet-marker-icon .snow-marker {
+#map .leaflet-marker-icon .marker.snow-marker {
+    position: relative;
     display: block;
     margin: -7px 0 0 -7px;
     transform: scale(calc(var(--snow-zoom, 1) * var(--snow-age, 1)));
@@ -90,11 +92,8 @@
     line-height: 15px;
     text-align: center;
 }
-#map .leaflet-marker-icon .snow-marker {
-    position: relative;
-}
 
-/* the legend in the layers control: small copies, like navigation's step markers */
+/* the legend in the layers control and the time panel (one too), and the history: small copies, like navigation's step markers */
 .leaflet-control-layers .snow-marker,
 .snow-timeline .snow-marker {
     width: 1.5em;
@@ -149,13 +148,11 @@
     display: none;
 }
 .snow-filter-folded .snow-filter-title {
+    margin-bottom: 0;
     white-space: nowrap;
 }
 .snow-filter-folded .snow-filter-count::after {
     content: ' ▾';
-}
-.snow-filter-folded .snow-filter-title {
-    margin-bottom: 0;
 }
 .snow-filter-folded > :not(.snow-filter-title) {
     display: none !important;
@@ -182,17 +179,11 @@
     padding-right: 0.3rem;
     white-space: nowrap;
 }
-/* the pale marker in the panel, as on the map but small */
+/* the pale marker in the panel, as on the map */
 .snow-filter-older {
     margin-top: 6px;
 }
 .snow-filter-older .snow-marker {
-    width: 1.5em;
-    height: 1.5em;
-    line-height: calc(1.5em - 2px);
-    border-width: 1px;
-    font-size: 0.75em;
-    box-shadow: none;
     opacity: 0.75;
 }
 .snow-filter-day {
@@ -302,7 +293,7 @@ html.snow-page body {
     position: absolute;
     left: 7px;
     top: 7px;
-    /* the white dot inside, not the marker's glyph */
+    /* the white dot inside */
     width: 10px;
     height: 10px;
     border-radius: 50%;

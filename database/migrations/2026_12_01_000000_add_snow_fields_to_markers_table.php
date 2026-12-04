@@ -16,12 +16,15 @@ class AddSnowFieldsToMarkersTable extends Migration
         Schema::table('markers', function (Blueprint $table) {
             $table->timestamp('taken_at')->nullable();
             $table->string('location_source', 10)->nullable();
+            // the map loads one layer's reports since the season began
+            $table->index(['layer_id', 'created_at']);
         });
     }
 
     public function down()
     {
         Schema::table('markers', function (Blueprint $table) {
+            $table->dropIndex(['layer_id', 'created_at']);
             $table->dropColumn(['taken_at', 'location_source']);
         });
     }

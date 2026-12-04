@@ -48,7 +48,7 @@
                     <div class="snow-location-status" id="location-status" aria-live="polite"></div>
                     <div class="snow-picker border rounded" id="picker">
                         <div id="picker-map"></div>
-                        <div class="snow-marker snow-pin" aria-hidden="true"></div>
+                        <div class="snow-pin" aria-hidden="true"></div>
                     </div>
                     <div class="d-none" id="picking">
                         <p class="small my-2" data-i18n="Move the map so that the pin points at the place in the photo">Move the map so that the pin points at the place in the photo</p>

@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Helpers\Helper;
 use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -26,7 +25,7 @@ class SnowPhoto
      *
      * @return array{lat: ?float, lon: ?float, taken_at: ?Carbon, orientation: int}
      */
-    public static function read(string $path): array
+    public static function read(string $path, string $timezone): array
     {
         $result = ['lat' => null, 'lon' => null, 'taken_at' => null, 'orientation' => 1];
         if (! function_exists('exif_read_data')) {
@@ -52,7 +51,7 @@ class SnowPhoto
         if (is_string($time) and preg_match('/^(\d{4}):(\d\d):(\d\d) (\d\d:\d\d:\d\d)/', $time, $m)) {
             $offset = $exif['OffsetTimeOriginal'] ?? null;
             // without an offset the photo's time is the map's own local time
-            $zone = (is_string($offset) and preg_match('/^[+-]\d\d:\d\d$/', $offset)) ? $offset : (Helper::snow()['timezone'] ?? 'UTC');
+            $zone = (is_string($offset) and preg_match('/^[+-]\d\d:\d\d$/', $offset)) ? $offset : $timezone;
             try {
                 $result['taken_at'] = Carbon::parse("{$m[1]}-{$m[2]}-{$m[3]} {$m[4]}", $zone)->utc();
             } catch (\Throwable $e) {
@@ -138,11 +137,9 @@ class SnowPhoto
 
     private static function load(UploadedFile $file): ?\GdImage
     {
-        if (! function_exists('imagecreatefromstring')) {
-            return null;
-        }
-        $content = @file_get_contents($file->getRealPath());
-        $image = $content === false ? false : @imagecreatefromstring($content);
+        // opened from the file, so that the upload is not held in memory next to the picture
+        $open = ['image/jpeg' => 'imagecreatefromjpeg', 'image/png' => 'imagecreatefrompng', 'image/webp' => 'imagecreatefromwebp'][$file->getMimeType()] ?? null;
+        $image = ($open and function_exists($open)) ? @$open($file->getRealPath()) : false;
 
         return $image === false ? null : $image;
     }

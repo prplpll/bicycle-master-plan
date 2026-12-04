@@ -71,7 +71,7 @@ class SnowController extends Controller
         if (! $size or $size[0] * $size[1] > SnowPhoto::MAX_PIXELS) {
             throw ValidationException::withMessages(['photo' => 'photo_too_large']);
         }
-        $exif = SnowPhoto::read($file->getRealPath());
+        $exif = SnowPhoto::read($file->getRealPath(), $snow['timezone']);
 
         // where: what the page worked out, otherwise the photo's own GPS
         if ($request->filled('lat')) {
@@ -121,8 +121,8 @@ class SnowController extends Controller
     }
 
     /**
-     * The season's reports, the map filters them by time itself. Cached briefly only, unlike
-     * /data/layer, so that a new report shows up within a minute.
+     * The season's reports, the map filters them by time itself. Unlike /data/layer, checked again on
+     * every load (an unchanged answer is a short 304), so that a report just sent is on the map.
      */
     public function data()
     {

@@ -20,7 +20,7 @@ Route::prefix('data')->middleware('cache.headers:public;max_age=86400;immutable;
 Route::prefix('snow')->group(function () {
     Route::get('/', [SnowController::class, 'form'])->name('snow');
     Route::post('report', [SnowController::class, 'report'])->name('snow.report');
-    Route::get('data', [SnowController::class, 'data'])->middleware('cache.headers:public;max_age=60;etag')->name('snow.data');
+    Route::get('data', [SnowController::class, 'data'])->middleware('cache.headers:public;no_cache;etag')->name('snow.data');
     Route::post('{id}/remove', [SnowController::class, 'remove'])->whereNumber('id')->name('snow.remove');
 });
 

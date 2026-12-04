@@ -1,8 +1,8 @@
 /*
     The snow layer on the map (config map.snow): reports of bike paths that are not cleared.
 
-    The layer is loaded from /snow/data (a whole season, cached for a minute) instead of the day
-    cached /data/layer, and shown through a time window: the last 24 hours, 3 or 7 days, the whole
+    The layer is loaded from /snow/data (a whole season, checked again on every load) instead of
+    the day cached /data/layer, and shown through a time window: the last 24 hours, 3 or 7 days, the whole
     season, or one chosen day. The window is kept in the address as &snow=7d or &snow=2026-12-01.
     It plugs into main.js through core.layer_handlers.
 */
@@ -39,14 +39,9 @@ var snow = (function() {
             url: 'snow/data',
             parsed: onParsed,
             markerClasses: markerClasses,
-            content: buildContent,
-            uploads: true
+            content: buildContent
         };
         core.fragment_params.push(function() {
-            // the fragment is written when a report is closed or another one opened
-            if (kept != null && String(core.options.marker_id) !== kept) {
-                setTimeout(apply);
-            }
             return isOn() && current != settings.window ? 'snow=' + current : '';
         });
         core.language_handlers.push(function() {
@@ -56,12 +51,23 @@ var snow = (function() {
             return false;
         });
         map.on('overlayadd overlayremove', updateControl);
+        // a report kept outside the window while it was open goes once it is closed or another one opens
+        map.on('selectionchange', function() {
+            if (kept != null && String(core.options.marker_id) !== kept) {
+                apply();
+            }
+        });
         document.addEventListener('click', onRemoveClick);
         document.addEventListener('click', onTimelineClick);
     }
 
     function layerKey() {
-        return 'layer' + settings.layer;
+        return getLayerKey(settings.layer);
+    }
+
+    // the photo, a visitor's upload like the editable layer's
+    function photoUrl(filename) {
+        return core.storage_path + 'storage/uploads/' + filename;
     }
 
     function isOn() {
@@ -183,12 +189,12 @@ var snow = (function() {
             button.classList.toggle('btn-primary', on);
             button.classList.toggle('btn-outline-primary', !on);
         });
+        var is_day = WINDOWS.indexOf(current) == -1;
         var day = container.querySelector('input[type=date]');
-        day.classList.toggle('border-primary', WINDOWS.indexOf(current) == -1);
-        day.value = WINDOWS.indexOf(current) == -1 ? current : '';
+        day.classList.toggle('border-primary', is_day);
+        day.value = is_day ? current : '';
         // the window chosen, for the folded panel
-        container.querySelector('.snow-filter-current').textContent = WINDOWS.indexOf(current) == -1 ? SnowCore.formatDay(current, core.config.language) : i18n(WINDOW_LABELS[current]);
-        // what is on the layer, so the number always matches the map
+        container.querySelector('.snow-filter-current').textContent = is_day ? SnowCore.formatDay(current, core.config.language) : i18n(WINDOW_LABELS[current]);
         // every report in the window, also those a spot's marker stands for
         container.querySelector('.snow-filter-count').textContent = i18n('%{n} reports', {n: reported});
     }
@@ -277,13 +283,13 @@ var snow = (function() {
     }
 
     // written on every open: "2 hours ago" and the reports around it change
-    function buildContent(marker, layer_id) {
+    function buildContent(marker) {
         var time = SnowCore.reportTime(marker);
         var sources = {exif: 'from the photo', device: 'phone location', map: 'set on the map'};
         // how old it is right in the heading: on a phone the photo pushes everything else down
         var content = '<div class="snow-sidebar"><h2>' + badge(marker.type) + (time != null ? ' <small class="text-muted">· ' + escapeHtml(relative(time)) + '</small>' : '') + shareButton() + '</h2>';
         if (marker.filename) {
-            content = content + '<a href="' + safeUrl(getFilename(layer_id, marker.filename, false)) + '" target="_blank"><img src="' + safeUrl(getFilename(layer_id, marker.filename)) + '" alt="' + escapeHtml(stateName(marker.type)) + '" class="img-fluid"></a>';
+            content = content + '<a href="' + safeUrl(photoUrl(marker.filename)) + '" target="_blank"><img src="' + safeUrl(photoUrl(marker.filename)) + '" alt="' + escapeHtml(stateName(marker.type)) + '" class="img-fluid"></a>';
         }
         content = content + '<dl>';
         if (time != null) {
@@ -292,7 +298,7 @@ var snow = (function() {
         if (sources[marker.location_source]) {
             content = content + '<dt>' + i18n('Location') + '</dt><dd>' + i18n(sources[marker.location_source]) + '</dd>';
         }
-        content = content + '</dl>' + buildTimeline(marker, layer_id);
+        content = content + '</dl>' + buildTimeline(marker);
         if (settings.admin) {
             content = content + '<button type="button" class="btn btn-outline-danger btn-sm snow-remove" data-id="' + escapeHtml(String(marker.id)) + '">' + i18n('Remove report') + '</button>';
         }
@@ -300,10 +306,11 @@ var snow = (function() {
     }
 
     // how the spot changed: every report of the season within NEARBY metres, whatever the window, newest first
-    function buildTimeline(marker, layer_id) {
-        var here = L.latLng(marker.lat, marker.lon);
+    function buildTimeline(marker) {
         var rows = reports.filter(function(other) {
-            return here.distanceTo(other.getLatLng()) <= NEARBY;
+            var data = other.options.marker_data;
+            // measured as the map's spots are
+            return SnowCore.distance(marker.lat, marker.lon, data.lat, data.lon) <= NEARBY;
         }).map(function(other) {
             return other.options.marker_data;
         }).sort(function(a, b) {
@@ -319,7 +326,7 @@ var snow = (function() {
             var classes = (String(row.id) === String(marker.id) ? 'current' : '') + (index >= HISTORY_ROWS ? ' d-none snow-timeline-more' : '');
             html = html + '<tr data-snow-id="' + escapeHtml(String(row.id)) + '"' + (classes.trim() ? ' class="' + classes.trim() + '"' : '') + '>';
             html = html + '<td>' + (time != null ? escapeHtml(SnowCore.formatTime(new Date(time), core.config.language)) : '') + '</td><td>' + badge(row.type) + '</td>';
-            html = html + '<td>' + (row.filename ? '<img src="' + safeUrl(getFilename(layer_id, row.filename)) + '" alt="" loading="lazy">' : '') + '</td></tr>';
+            html = html + '<td>' + (row.filename ? '<img src="' + safeUrl(photoUrl(row.filename)) + '" alt="" loading="lazy">' : '') + '</td></tr>';
         });
         html = html + '</table>';
         if (rows.length > HISTORY_ROWS) {

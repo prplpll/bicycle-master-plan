@@ -83,11 +83,11 @@ core.context_menu = null;
 core.fragment_params = [];
 /*
     What an optional feature changes for one layer, keyed by layer id, e.g. snow reports:
-    url - where its data is loaded from, checked again on every load instead of the day cache
+    url - where its data is loaded from, instead of the day cached layer data
     parsed() - called once its markers are made
     markerClasses(marker) - extra classes of a marker
     content(marker, layer_id) - its sidebar, written anew on every open
-    uploads - its photos are visitors' uploads
+    The map fires 'selectionchange' when a marker or path is opened or closed.
 */
 core.layer_handlers = {};
 
@@ -780,6 +780,7 @@ function removeObjectFragment() {
     core.options.marker_id = undefined;
     core.options.path_id = undefined;
     rewriteFragment();
+    map.fire('selectionchange');
 }
 
 function getLayerId(layer) {
@@ -830,8 +831,7 @@ function fetchLayer(layer_id, type) {
     fetch(url, {
         headers: {
             'Accept': 'application/json'
-        },
-        cache: handler.url ? 'no-cache' : 'default'
+        }
     }).then(function(response) {
         return response.json();
     }).then(function(data) {
@@ -987,8 +987,9 @@ function parseLayer(data, layer_id, type) {
         parsePaths(data, layer_id, type);
         parseMarkers(data, layer_id, type);
         core.layers_parsed[parsed_key] = true;
-        if (layerHandler(layer_id).parsed) {
-            layerHandler(layer_id).parsed();
+        var handler = layerHandler(layer_id);
+        if (handler.parsed) {
+            handler.parsed();
         }
     }
     showLayer(layer_id, type);
@@ -1996,7 +1997,7 @@ function getFilename(layer_id, filename, thumb = true) {
     } else {
         // default path to file in storage
         path = 'storage/';
-        if (layer_id == core.editable_layer_id || layerHandler(layer_id).uploads) {
+        if (layer_id == core.editable_layer_id) {
             path = path + 'uploads/';
         } else {
             path = path + 'photos/';
@@ -2289,6 +2290,7 @@ function toggleSidebarCheck(id, type) {
             highlightPath();
             rewriteFragment();
         }
+        map.fire('selectionchange');
     }
     qsa('#sidebar-content .share').forEach(function(element) {
         bindOnce(element, 'click', copyLink);

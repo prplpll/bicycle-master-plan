@@ -1,11 +1,12 @@
 /*
     Snow reports: the parts without a map or a page, so they can be tested in Node (npm test).
 
-    - readExif()    where and when a JPEG photo was taken, from its EXIF block
-    - photoTime()   that time as a Date, in the photo's own offset or else the device's time zone
-    - windowRange() the time window the map shows: 24h, 3d, 7d, season or one day (YYYY-MM-DD)
-    - reportTime(), formatTime() when a report was made, and that time written for people
-    - inBoundingBox() whether a position is inside the map's Overpass style bounding box
+    - readExif(), photoTime()  where and when a JPEG photo was taken, from its EXIF block
+    - isWindow(), windowRange(), inWindow()  the time windows the map shows: 24h, 3d, 7d, season
+      or one day (YYYY-MM-DD)
+    - reportTime(), formatTime(), formatDay()  when a report was made, written for people
+    - groupSpots(), distance()  reports within a few metres of each other as one spot
+    - inBoundingBox()  whether a position is inside the map's Overpass style bounding box
 */
 (function(root, factory) {
     if (typeof module === 'object' && module.exports) {
@@ -15,7 +16,6 @@
     }
 }(typeof self !== 'undefined' ? self : this, function() {
 
-    var TAG_ORIENTATION = 0x0112;
     var TAG_EXIF_IFD = 0x8769;
     var TAG_GPS_IFD = 0x8825;
     var TAG_DATETIME = 0x0132;
@@ -30,7 +30,7 @@
 
     /*
         @buffer ArrayBuffer of the whole file, or at least its first segments
-        Returns {lat, lon, dateTime, offset, orientation}: lat/lon in degrees or null, dateTime the
+        Returns {lat, lon, dateTime, offset}: lat/lon in degrees or null, dateTime the
         "YYYY:MM:DD HH:MM:SS" text or null, offset like "+01:00" or null. Null when it is not a
         JPEG or has no EXIF. A broken EXIF block gives null fields rather than an exception.
     */
@@ -54,12 +54,16 @@
                 try {
                     return readTiff(view, offset + 10, Math.min(view.byteLength, offset + 2 + length));
                 } catch (error) {
-                    return {lat: null, lon: null, dateTime: null, offset: null, orientation: null};
+                    return emptyExif();
                 }
             }
             offset = offset + 2 + length;
         }
         return null;
+    }
+
+    function emptyExif() {
+        return {lat: null, lon: null, dateTime: null, offset: null};
     }
 
     function readTiff(view, start, end) {
@@ -70,10 +74,7 @@
         var little = order === 0x4949;
         var tiff = {view: view, start: start, end: end, little: little};
         var ifd0 = readIfd(tiff, view.getUint32(start + 4, little));
-        var result = {lat: null, lon: null, dateTime: null, offset: null, orientation: null};
-        if (ifd0[TAG_ORIENTATION] != undefined) {
-            result.orientation = ifd0[TAG_ORIENTATION][0];
-        }
+        var result = emptyExif();
         if (ifd0[TAG_DATETIME] != undefined) {
             result.dateTime = ifd0[TAG_DATETIME];
         }
@@ -286,7 +287,7 @@
         Reports at one spot, so that the map shows what each place is like now instead of a stack of
         markers: newest first, a report joins the first spot whose newest report is within @metres, or
         starts a new spot. Each spot shows its newest report, or the one with @open_id while it is open.
-        Returns [{shown: report, count: reports at the spot}].
+        Returns [{lat, lon, shown: report, count: reports at the spot}].
     */
     function groupSpots(reports, metres, open_id) {
         var sorted = reports.slice().sort(function(a, b) {
@@ -307,14 +308,12 @@
             }
             spots.push({lat: lat, lon: lon, shown: report, count: 1});
         });
-        return spots.map(function(spot) {
-            return {shown: spot.shown, count: spot.count};
-        });
+        return spots;
     }
 
-    // metres between two points, flat earth: plenty for tens of metres
+    // metres between two points, flat earth: plenty for tens of metres; numbers or the API's strings
     function distance(lat1, lon1, lat2, lon2) {
-        var x = (lon2 - lon1) * Math.cos((lat1 + lat2) / 2 * Math.PI / 180);
+        var x = (lon2 - lon1) * Math.cos((Number(lat1) + Number(lat2)) / 2 * Math.PI / 180);
         return Math.sqrt(x * x + (lat2 - lat1) * (lat2 - lat1)) * 111320;
     }
 
@@ -339,6 +338,7 @@
         formatTime: formatTime,
         formatDay: formatDay,
         groupSpots: groupSpots,
+        distance: distance,
         inWindow: inWindow,
         inBoundingBox: inBoundingBox
     };

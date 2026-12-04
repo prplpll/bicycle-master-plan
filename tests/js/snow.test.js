@@ -109,13 +109,12 @@ function buildJpeg(options) {
     return new Uint8Array(bytes).buffer;
 }
 
-test('reads GPS, time and orientation from a little endian EXIF block (Android)', function() {
+test('reads GPS and time from a little endian EXIF block (Android)', function() {
     var exif = snow.readExif(buildJpeg({lat: 48.1486, lon: 17.1077, dateTime: '2026:12:01 07:42:13', offset: '+01:00', orientation: 6}));
     assert.ok(Math.abs(exif.lat - 48.1486) < 1e-5, exif.lat);
     assert.ok(Math.abs(exif.lon - 17.1077) < 1e-5, exif.lon);
     assert.strictEqual(exif.dateTime, '2026:12:01 07:42:13');
     assert.strictEqual(exif.offset, '+01:00');
-    assert.strictEqual(exif.orientation, 6);
 });
 
 test('reads a big endian EXIF block (iPhone, many cameras)', function() {
@@ -234,6 +233,12 @@ test('the open report is the one its spot shows', function() {
     assert.strictEqual(spots.length, 1);
     assert.strictEqual(spots[0].shown.id, 1);
     assert.strictEqual(spots[0].count, 2);
+});
+
+test('distance in metres, also from the strings the API sends', function() {
+    var metres = snow.distance('48.14000', '17.11000', '48.14010', '17.11000');
+    assert.ok(Math.abs(metres - 11.1) < 0.1, metres);
+    assert.ok(Math.abs(snow.distance(48.14, 17.11, 48.14, 17.1101) - 7.4) < 0.1);
 });
 
 test('bounding box', function() {
