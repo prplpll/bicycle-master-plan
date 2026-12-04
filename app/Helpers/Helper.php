@@ -2,6 +2,7 @@
 
 namespace App\Helpers;
 
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 
 class Helper
@@ -23,24 +24,55 @@ class Helper
     public static function snow(): ?array
     {
         $snow = config('map.snow');
-        if (! is_array($snow) or ! isset($snow['layer']) or ! isset(config('map.layers')[$snow['layer']])) {
+        if (! is_array($snow) or ! isset($snow['layer'])) {
             return null;
         }
-
-        return array_merge([
+        $snow = array_merge([
             // the window the map opens with: 24h, 3d, 7d or season
             'window' => '3d',
-            // how far back /snow/data goes, the "season" window
-            'season_days' => 120,
+            // the winter months reports are taken in, month-day; a season over New Year has from after to
+            'season' => ['from' => '11-15', 'to' => '03-31'],
             // older photos are refused, a report is about the path as it is now
             'max_photo_age_hours' => 48,
             // reports one visitor may send per hour
             'rate_limit' => 10,
             // the longer side of a stored photo, in pixels
             'photo_size' => 1600,
-            // the map's local time, for photos whose EXIF time has no offset
+            // the map's local time: photos whose EXIF time has no offset, and the season's days
             'timezone' => 'Europe/Bratislava',
         ], $snow);
+        $season = self::snowSeason($snow['season'], $snow['timezone']);
+        // off season the layer is taken out of the map (SnowSeason middleware), but the module stays known
+        if ($season['open'] and ! isset(config('map.layers')[$snow['layer']])) {
+            return null;
+        }
+
+        return array_merge($snow, $season);
+    }
+
+    /**
+     * Whether winter reporting is on today, the day this season began and the day the next one opens.
+     *
+     * @param  array{from: string, to: string}  $season  month-day, e.g. ['from' => '11-15', 'to' => '03-31']
+     * @return array{open: bool, season_start: Carbon, opens: Carbon}
+     */
+    public static function snowSeason(array $season, string $timezone, ?Carbon $now = null): array
+    {
+        $today = ($now ?? Carbon::now())->copy()->setTimezone($timezone)->startOfDay();
+        $from = Carbon::parse($today->year.'-'.$season['from'], $timezone)->startOfDay();
+        $to = Carbon::parse($today->year.'-'.$season['to'], $timezone)->startOfDay();
+        if ($from->lessThanOrEqualTo($to)) {
+            $open = $today->between($from, $to);
+            $start = $from;
+            $opens = $today->lessThanOrEqualTo($from) ? $from : $from->copy()->addYear();
+        } else {
+            // over New Year: from `from` to the end of the year, and from New Year to `to`
+            $open = $today->greaterThanOrEqualTo($from) || $today->lessThanOrEqualTo($to);
+            $start = $today->greaterThanOrEqualTo($from) ? $from : $from->copy()->subYear();
+            $opens = $from;
+        }
+
+        return ['open' => $open, 'season_start' => $start, 'opens' => $opens];
     }
 
     public static function isAdmin(): bool

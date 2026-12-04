@@ -189,10 +189,10 @@ translation = {
         "Move the map so that the pin points at the place in the photo": "Posuňte mapu tak, aby špendlík ukazoval na miesto z fotky",
         "This is the place": "Toto je to miesto",
         "What is the path like?": "Aký je stav cyklotrasy?",
-        "snow-state-snow": "Sneh",
-        "snow-state-ice": "Ľad / zamrznuté",
-        "snow-state-partly": "Čiastočne odhrnuté",
-        "snow-state-cleared": "Odhrnuté",
+        "Snow": "Sneh",
+        "Ice / frozen": "Ľad / zamrznuté",
+        "Partly cleared": "Čiastočne odhrnuté",
+        "Cleared": "Odhrnuté",
         "Send report": "Odoslať hlásenie",
         "Sending…": "Odosielam…",
         "Thank you! The report is on the map.": "Ďakujeme! Hlásenie je už na mape.",
@@ -216,6 +216,7 @@ translation = {
         "set on the map": "vybraná na mape",
         "Remove report": "Odstrániť hlásenie",
         "At this spot": "Na tomto mieste",
-        "Click again to remove.": "Kliknite znova na odstránenie."
+        "Click again to remove.": "Kliknite znova na odstránenie.",
+        "Reporting is closed until": "Hlásenia sa opäť otvoria"
     }
 }

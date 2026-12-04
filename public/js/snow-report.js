@@ -155,6 +155,7 @@
     function setPicking(on) {
         show('picking', on);
         $('picker').classList.toggle('picking', on);
+        $('picker').classList.toggle('border-primary', on);
         if (map) {
             ['dragging', 'touchZoom', 'doubleClickZoom', 'scrollWheelZoom', 'boxZoom', 'keyboard'].forEach(function(handler) {
                 if (map[handler]) {
@@ -197,9 +198,11 @@
         }, {enableHighAccuracy: true, timeout: 12000, maximumAge: 60000});
     }
 
+    var STATUS_CLASSES = {found: 'text-success font-weight-bold', picking: 'font-weight-bold', locating: 'text-muted'};
+
     function setStatus(kind, text, editable) {
         var status = $('location-status');
-        status.className = 'snow-location-status snow-location-' + kind;
+        status.className = 'snow-location-status ' + STATUS_CLASSES[kind];
         status.textContent = '';
         var label = document.createElement('span');
         label.textContent = text;
@@ -262,6 +265,14 @@
     function selectedState() {
         var checked = document.querySelector('input[name=state]:checked');
         return checked ? checked.value : null;
+    }
+
+    // the chosen state's button is filled, in the app's own primary colour
+    function markState() {
+        document.querySelectorAll('input[name=state]').forEach(function(input) {
+            input.parentNode.classList.toggle('btn-primary', input.checked);
+            input.parentNode.classList.toggle('btn-outline-primary', !input.checked);
+        });
     }
 
     function updateSend() {
@@ -373,10 +384,19 @@
         document.querySelectorAll('input[name=state]').forEach(function(input) {
             input.checked = false;
         });
+        markState();
         show('snow-done', false);
         show('snow-form', true);
     }
 
+    translatePage();
+    // off season the page only says when reporting opens again, in the page's language
+    if (!config.open) {
+        var opens = document.querySelector('.snow-date');
+        var day = opens.getAttribute('data-date').split('-');
+        opens.textContent = new Intl.DateTimeFormat(config.language, {day: 'numeric', month: 'long'}).format(new Date(+day[0], +day[1] - 1, +day[2]));
+        return;
+    }
     $('photo-camera').addEventListener('change', function(event) {
         onPhoto(event, true);
     });
@@ -388,9 +408,11 @@
         setLocation(center.lat, center.lng, 'map');
     });
     document.querySelectorAll('input[name=state]').forEach(function(input) {
-        input.addEventListener('change', updateSend);
+        input.addEventListener('change', function() {
+            markState();
+            updateSend();
+        });
     });
     $('send').addEventListener('click', send);
     $('again').addEventListener('click', again);
-    translatePage();
 })();

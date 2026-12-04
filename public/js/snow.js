@@ -61,7 +61,7 @@ var snow = (function() {
     function markerClasses(marker) {
         var time = SnowCore.reportTime(marker);
         var older = time != null && Date.now() - time > DAY;
-        return 'snow-report snow-state-' + (settings.states[marker.type] ? marker.type : 1) + (older ? ' snow-older' : '');
+        return 'snow-marker snow-state-' + (settings.states[marker.type] ? marker.type : 1) + (older ? ' snow-older' : '');
     }
 
     function onParsed() {
@@ -131,17 +131,21 @@ var snow = (function() {
         }
         var container = control.getContainer();
         container.querySelectorAll('[data-window]').forEach(function(button) {
-            button.classList.toggle('active', button.getAttribute('data-window') == current);
+            // the chosen one filled, in the app's own primary colour
+            var on = button.getAttribute('data-window') == current;
+            button.classList.toggle('btn-primary', on);
+            button.classList.toggle('btn-outline-primary', !on);
         });
         var day = container.querySelector('input[type=date]');
-        day.classList.toggle('active', WINDOWS.indexOf(current) == -1);
+        day.classList.toggle('border-primary', WINDOWS.indexOf(current) == -1);
         day.value = WINDOWS.indexOf(current) == -1 ? current : '';
         // what is on the layer, so the number always matches the map
         container.querySelector('.snow-filter-count').textContent = i18n('%{n} reports', {n: core.layers[layerKey()].getLayers().length});
     }
 
     function buildControl() {
-        var container = L.DomUtil.create('div', 'snow-filter');
+        // the look of Leaflet's layers control, with the app's small Bootstrap buttons
+        var container = L.DomUtil.create('div', 'leaflet-control-layers leaflet-control-layers-expanded snow-filter');
         L.DomEvent.disableClickPropagation(container);
         L.DomEvent.disableScrollPropagation(container);
         var title = L.DomUtil.create('div', 'snow-filter-title', container);
@@ -149,7 +153,7 @@ var snow = (function() {
         L.DomUtil.create('span', 'snow-filter-count', title);
         var windows = L.DomUtil.create('div', 'snow-filter-windows', container);
         WINDOWS.forEach(function(mode) {
-            var button = L.DomUtil.create('button', '', windows);
+            var button = L.DomUtil.create('button', 'btn btn-sm btn-outline-primary', windows);
             button.type = 'button';
             button.setAttribute('data-window', mode);
             button.textContent = i18n(WINDOW_LABELS[mode]);
@@ -159,7 +163,7 @@ var snow = (function() {
         });
         var day_row = L.DomUtil.create('label', 'snow-filter-day', container);
         L.DomUtil.create('span', '', day_row).textContent = i18n('Day');
-        var day = L.DomUtil.create('input', '', day_row);
+        var day = L.DomUtil.create('input', 'form-control form-control-sm', day_row);
         day.type = 'date';
         day.max = localDay(new Date());
         L.DomEvent.on(day, 'change', function() {
@@ -167,7 +171,7 @@ var snow = (function() {
                 setWindow(day.value);
             }
         });
-        var report = L.DomUtil.create('a', 'snow-filter-report', container);
+        var report = L.DomUtil.create('a', 'btn btn-sm btn-primary btn-block mt-2', container);
         report.href = 'snow';
         report.textContent = '+ ' + i18n('Report a snowy path');
         return container;
@@ -183,11 +187,12 @@ var snow = (function() {
     /* ---- sidebar ---- */
 
     function stateName(type) {
-        return i18n('snow-state-' + (settings.states[type] || 'snow'));
+        return i18n(settings.states[type] || settings.states[1]);
     }
 
+    // the state as on the map: its marker, and its name
     function badge(type) {
-        return '<span class="snow-badge snow-state-' + escapeHtml(String(type)) + '">' + escapeHtml(stateName(type)) + '</span>';
+        return '<span class="snow-marker snow-state-' + escapeHtml(String(type)) + '" aria-hidden="true"></span> ' + escapeHtml(stateName(type));
     }
 
     function relative(time) {

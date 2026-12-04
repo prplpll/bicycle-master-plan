@@ -189,10 +189,10 @@ translation = {
         "Move the map so that the pin points at the place in the photo": "Move the map so that the pin points at the place in the photo",
         "This is the place": "This is the place",
         "What is the path like?": "What is the path like?",
-        "snow-state-snow": "Snow",
-        "snow-state-ice": "Ice / frozen",
-        "snow-state-partly": "Partly cleared",
-        "snow-state-cleared": "Cleared",
+        "Snow": "Snow",
+        "Ice / frozen": "Ice / frozen",
+        "Partly cleared": "Partly cleared",
+        "Cleared": "Cleared",
         "Send report": "Send report",
         "Sending…": "Sending…",
         "Thank you! The report is on the map.": "Thank you! The report is on the map.",
@@ -216,6 +216,7 @@ translation = {
         "set on the map": "set on the map",
         "Remove report": "Remove report",
         "At this spot": "At this spot",
-        "Click again to remove.": "Click again to remove."
+        "Click again to remove.": "Click again to remove.",
+        "Reporting is closed until": "Reporting is closed until"
     }
 }

@@ -19,14 +19,15 @@ use Illuminate\Validation\ValidationException;
 */
 class SnowController extends Controller
 {
-    // marker type => state of the path
-    public const STATES = [1 => 'snow', 2 => 'ice', 3 => 'partly', 4 => 'cleared'];
+    // marker type => state of the path, in English as the translation files key it
+    public const STATES = [1 => 'Snow', 2 => 'Ice / frozen', 3 => 'Partly cleared', 4 => 'Cleared'];
 
     public const LOCATION_SOURCES = ['exif', 'device', 'map'];
 
+    // off season the page says when reporting opens again
     public function form()
     {
-        $snow = $this->snow();
+        $snow = $this->snow(true);
 
         return view('snow', ['snow' => $snow, 'states' => self::STATES]);
     }
@@ -109,16 +110,17 @@ class SnowController extends Controller
     {
         $snow = $this->snow();
         $markers = Marker::where(['layer_id' => $snow['layer'], 'approved' => 1, 'deleted' => 0])
-            ->where('created_at', '>=', Carbon::now()->subDays($snow['season_days']))
+            ->where('created_at', '>=', $snow['season_start']->copy()->utc())
             ->orderBy('created_at')
             ->get(['id', 'layer_id', 'type', 'lat', 'lon', 'filename', 'created_at', 'taken_at', 'location_source']);
 
         return response()->json(['markers' => $markers, 'paths' => []]);
     }
 
+    // also off season, so that admins can still tidy up after the winter
     public function remove(Request $request, $id)
     {
-        $snow = $this->snow();
+        $snow = $this->snow(true);
         abort_unless(Helper::isAdmin(), 403);
         $marker = Marker::where(['id' => $id, 'layer_id' => $snow['layer']])->firstOrFail();
         $marker->deleted = 1;
@@ -131,11 +133,11 @@ class SnowController extends Controller
         return response()->json(['success' => 1]);
     }
 
-    // the snow setup, or a 404 while it is switched off
-    private function snow(): array
+    // the snow setup, or a 404 while it is switched off (or out of season, unless @closed_ok)
+    private function snow(bool $closed_ok = false): array
     {
         $snow = Helper::snow();
-        abort_unless($snow, 404);
+        abort_unless($snow and ($snow['open'] or $closed_ok), 404);
 
         return $snow;
     }

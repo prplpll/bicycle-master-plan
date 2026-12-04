@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Helpers\Helper;
 use App\Models\Marker;
 use App\Models\User;
 use Carbon\Carbon;
@@ -49,12 +50,12 @@ class SnowReportTest extends TestCase
         return $this->postJson('/snow/report', $fields + ['photo' => $this->photo(), 'state' => 1]);
     }
 
-    public function test_the_page_is_there()
+    public function testThePageIsThere()
     {
         $this->get('/snow')->assertOk()->assertSee('csrf-token', false);
     }
 
-    public function test_a_report_is_on_the_map_at_once()
+    public function testAReportIsOnTheMapAtOnce()
     {
         $this->report(['lat' => 48.1486, 'lon' => 17.1077, 'location_source' => 'device', 'taken_at' => '2026-12-01T06:30:00Z', 'state' => 2])
             ->assertOk()->assertJson(['success' => 1]);
@@ -68,7 +69,7 @@ class SnowReportTest extends TestCase
         $this->getJson('/snow/data')->assertOk()->assertJsonCount(1, 'markers')->assertJsonPath('markers.0.id', $marker->id);
     }
 
-    public function test_the_photo_places_a_report_sent_without_a_position()
+    public function testThePhotoPlacesAReportSentWithoutAPosition()
     {
         $photo = new UploadedFile(base_path('tests/fixtures/snow-gps.jpg'), 'snow.jpg', 'image/jpeg', null, true);
         $this->postJson('/snow/report', ['photo' => $photo, 'state' => 1])->assertOk();
@@ -80,7 +81,7 @@ class SnowReportTest extends TestCase
         $this->assertSame('2026-12-01 06:42:13', $marker->taken_at->utc()->format('Y-m-d H:i:s'));
     }
 
-    public function test_reports_that_cannot_be_placed_or_are_old_are_refused()
+    public function testReportsThatCannotBePlacedOrAreOldAreRefused()
     {
         $this->report([])->assertStatus(422)->assertJsonPath('errors.lat.0', 'no_location');
         $this->report(['lat' => 48.7164, 'lon' => 21.2611])->assertStatus(422)->assertJsonPath('errors.lat.0', 'outside_area');
@@ -89,7 +90,7 @@ class SnowReportTest extends TestCase
         $this->assertSame(0, Marker::count());
     }
 
-    public function test_a_small_file_claiming_a_huge_picture_is_refused_before_decoding()
+    public function testASmallFileClaimingAHugePictureIsRefusedBeforeDecoding()
     {
         // a PNG header saying 20000 x 20000 pixels, about 1.6 GB for GD, in a few dozen bytes
         $path = tempnam(sys_get_temp_dir(), 'snow').'.png';
@@ -101,7 +102,7 @@ class SnowReportTest extends TestCase
         $this->assertSame(0, Marker::count());
     }
 
-    public function test_only_saved_reports_count_towards_the_limit()
+    public function testOnlySavedReportsCountTowardsTheLimit()
     {
         config(['map.snow.rate_limit' => 2]);
         $this->report(['lat' => 48.7164, 'lon' => 21.2611])->assertStatus(422);
@@ -112,13 +113,13 @@ class SnowReportTest extends TestCase
         $this->assertSame(2, Marker::count());
     }
 
-    public function test_a_photo_time_in_the_future_becomes_now()
+    public function testAPhotoTimeInTheFutureBecomesNow()
     {
         $this->report(['lat' => 48.1486, 'lon' => 17.1077, 'taken_at' => '2026-12-05T08:00:00Z'])->assertOk();
         $this->assertTrue(Marker::sole()->taken_at->equalTo(Carbon::now()));
     }
 
-    public function test_only_admins_remove_reports()
+    public function testOnlyAdminsRemoveReports()
     {
         $this->report(['lat' => 48.1486, 'lon' => 17.1077])->assertOk();
         $marker = Marker::sole();
@@ -139,7 +140,7 @@ class SnowReportTest extends TestCase
         $this->getJson('/snow/data')->assertOk()->assertJsonCount(0, 'markers');
     }
 
-    public function test_reports_of_other_layers_are_not_removed()
+    public function testReportsOfOtherLayersAreNotRemoved()
     {
         $other = Marker::forceCreate(['layer_id' => 99, 'type' => 1, 'lat' => 48.1, 'lon' => 17.1, 'name' => 'tip', 'description' => '', 'filename' => '', 'url' => '', 'email' => '', 'approved' => 1, 'outdated' => 0, 'deleted' => 0]);
         $admin = User::forceCreate(['name' => 'Admin', 'email' => 'admin@example.com', 'password' => 'x']);
@@ -147,14 +148,45 @@ class SnowReportTest extends TestCase
         $this->assertSame(0, (int) $other->fresh()->deleted);
     }
 
-    public function test_the_season_ends()
+    public function testOnlyThisSeasonsReportsAreShown()
     {
+        // the default season starts on 15 November; the test's now is 1 December 2026
+        Marker::forceCreate(['layer_id' => 98, 'type' => 1, 'lat' => 48.1, 'lon' => 17.1, 'name' => '', 'description' => '', 'filename' => '', 'url' => '', 'email' => '', 'approved' => 1, 'outdated' => 0, 'deleted' => 0, 'created_at' => '2026-11-10 12:00:00']);
         $this->report(['lat' => 48.1486, 'lon' => 17.1077])->assertOk();
-        Carbon::setTestNow(Carbon::now()->addDays(121));
-        $this->getJson('/snow/data')->assertOk()->assertJsonCount(0, 'markers');
+        $this->getJson('/snow/data')->assertOk()->assertJsonCount(1, 'markers');
     }
 
-    public function test_switched_off_without_config()
+    public function testOffSeasonTheModuleClosesAndThePageSaysWhenItOpens()
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-01 12:00:00', 'Europe/Bratislava'));
+        $this->get('/snow')->assertOk()->assertSee('Reporting is closed until')->assertSee('2026-11-15');
+        $this->getJson('/snow/data')->assertNotFound();
+        $this->report(['lat' => 48.1486, 'lon' => 17.1077])->assertNotFound();
+        // the layer is not on the map at all
+        $this->get('/')->assertOk()->assertDontSee('snow.init(')->assertDontSee('core.layers.layer98');
+    }
+
+    public function testTheSeasonRunsOverNewYear()
+    {
+        $season = ['from' => '11-15', 'to' => '03-31'];
+        $at = function ($day) use ($season) {
+            return Helper::snowSeason($season, 'Europe/Bratislava', Carbon::parse($day.' 12:00', 'Europe/Bratislava'));
+        };
+        $january = $at('2027-01-10');
+        $this->assertTrue($january['open']);
+        $this->assertSame('2026-11-15', $january['season_start']->toDateString());
+        $this->assertTrue($at('2026-11-15')['open']);
+        $this->assertTrue($at('2027-03-31')['open']);
+        $april = $at('2027-04-01');
+        $this->assertFalse($april['open']);
+        $this->assertSame('2027-11-15', $april['opens']->toDateString());
+        // a season within one year
+        $spring = Helper::snowSeason(['from' => '03-01', 'to' => '05-31'], 'UTC', Carbon::parse('2026-07-01'));
+        $this->assertFalse($spring['open']);
+        $this->assertSame('2027-03-01', $spring['opens']->toDateString());
+    }
+
+    public function testSwitchedOffWithoutConfig()
     {
         config(['map.snow' => null]);
         $this->get('/snow')->assertNotFound();
