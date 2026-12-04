@@ -268,6 +268,8 @@ return [
             'photo_size' => 1600,
             // local time: of photos whose EXIF time has no offset, and of the season's days
             'timezone' => 'Europe/Bratislava',
+            // the path layer drawn in /snow's map picker (default: navigation's layer, none without it)
+            'paths' => 5,
         ],
     */
     // map administrators - array of emails (login via oauth2 / google)

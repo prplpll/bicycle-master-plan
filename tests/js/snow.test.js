@@ -206,6 +206,36 @@ test('only known windows are accepted', function() {
     });
 });
 
+test('reports within 30 m are one spot showing the newest, with a count', function() {
+    // about 11 m and 22 m north of the first, and one 200 m away
+    var reports = [
+        {id: 1, lat: '48.14000', lon: '17.11000', type: 1, created_at: '2026-12-01T08:00:00Z'},
+        {id: 2, lat: '48.14010', lon: '17.11000', type: 4, created_at: '2026-12-02T08:00:00Z'},
+        {id: 3, lat: '48.14020', lon: '17.11000', type: 3, created_at: '2026-12-01T12:00:00Z'},
+        {id: 4, lat: '48.14180', lon: '17.11000', type: 1, created_at: '2026-11-30T08:00:00Z'}
+    ];
+    var spots = snow.groupSpots(reports, 30);
+    assert.strictEqual(spots.length, 2);
+    var busy = spots.find(function(spot) {
+        return spot.count == 3;
+    });
+    assert.strictEqual(busy.shown.id, 2);
+    assert.strictEqual(spots.find(function(spot) {
+        return spot.count == 1;
+    }).shown.id, 4);
+});
+
+test('the open report is the one its spot shows', function() {
+    var reports = [
+        {id: 1, lat: '48.14000', lon: '17.11000', created_at: '2026-12-01T08:00:00Z'},
+        {id: 2, lat: '48.14010', lon: '17.11000', created_at: '2026-12-02T08:00:00Z'}
+    ];
+    var spots = snow.groupSpots(reports, 30, '1');
+    assert.strictEqual(spots.length, 1);
+    assert.strictEqual(spots[0].shown.id, 1);
+    assert.strictEqual(spots[0].count, 2);
+});
+
 test('bounding box', function() {
     var box = '48.086565298417796,16.9573974609375,48.253026757626124,17.238235473632812';
     assert.ok(snow.inBoundingBox(box, 48.1486, 17.1077));

@@ -40,6 +40,8 @@ class Helper
             'photo_size' => 1600,
             // the map's local time: photos whose EXIF time has no offset, and the season's days
             'timezone' => 'Europe/Bratislava',
+            // the path layer drawn in /snow's map picker, so that riders can put the pin on the path
+            'paths' => config('map.navigation.layer'),
         ], $snow);
         $season = self::snowSeason($snow['season'], $snow['timezone']);
         // off season the layer is taken out of the map (SnowSeason middleware), but the module stays known

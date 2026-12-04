@@ -10,8 +10,10 @@ var snow = (function() {
     var WINDOWS = ['24h', '3d', '7d', 'season'];
     var WINDOW_LABELS = {'24h': '24 h', '3d': '3 days', '7d': '7 days', 'season': 'Season'};
     var DAY = 24 * 3600 * 1000;
-    // reports this close (metres) count as the same spot in a report's history
+    // reports this close (metres) count as the same spot: one marker on the map, one history
     var NEARBY = 30;
+    // rows of a spot's history shown before "show all"
+    var HISTORY_ROWS = 10;
 
     var settings = null;
     var current = null;
@@ -19,6 +21,8 @@ var snow = (function() {
     var map_ref = null;
     // the snow markers, so that filtering does not go through every marker of the map
     var reports = [];
+    // how many reports the window holds, as the panel says
+    var reported = 0;
     var relative_format = null;
 
     function init(map, config) {
@@ -69,14 +73,17 @@ var snow = (function() {
         for (var id in core.markers) {
             if (String(core.markers[id].options.layer_id) === String(settings.layer)) {
                 reports.push(core.markers[id]);
+                // the count is drawn whenever the marker is put on the map
+                core.markers[id].on('add', showCount);
             }
         }
         apply();
     }
 
     /*
-        Puts the reports of the window on the layer and takes the rest off. A report linked to (&m=)
-        stays, whatever the window. The tap search keeps its own list of markers, so it is renewed.
+        Puts one marker per spot on the layer: of the reports in the window within NEARBY metres of
+        each other, the newest, with how many there are. A report linked to or opened (&m=) is the one
+        its spot shows, whatever the window. The tap search keeps its own list of markers, so it is renewed.
     */
     function apply() {
         var group = core.layers[layerKey()];
@@ -85,18 +92,45 @@ var snow = (function() {
             removeTapLayer(layerKey());
         }
         var range = SnowCore.windowRange(current);
+        var open = core.options.marker_id;
+        var in_window = reports.filter(function(marker) {
+            return SnowCore.inWindow(marker.options.marker_data, range) || String(marker.options.orig_id) === String(open);
+        });
+        reported = in_window.length;
+        var shown = {};
+        SnowCore.groupSpots(in_window.map(function(marker) {
+            return marker.options.marker_data;
+        }), NEARBY, open).forEach(function(spot) {
+            shown[spot.shown.id] = spot.count;
+        });
         reports.forEach(function(marker) {
-            var visible = SnowCore.inWindow(marker.options.marker_data, range) || String(marker.options.orig_id) === String(core.options.marker_id);
-            if (visible && !group.hasLayer(marker)) {
+            var count = shown[marker.options.orig_id];
+            marker.options.snow_count = count;
+            if (count != undefined && !group.hasLayer(marker)) {
                 group.addLayer(marker);
-            } else if (!visible && group.hasLayer(marker)) {
+            } else if (count == undefined && group.hasLayer(marker)) {
                 group.removeLayer(marker);
             }
+            showCount.call(marker);
         });
         if (tapped) {
             addTapLayer(layerKey());
         }
         updateControl();
+    }
+
+    // a small number on a marker that stands for more reports at its spot
+    function showCount() {
+        var element = this.getElement ? this.getElement() : null;
+        var dot = element ? element.querySelector('.snow-marker') : null;
+        if (!dot) {
+            return;
+        }
+        if (this.options.snow_count > 1) {
+            dot.setAttribute('data-count', this.options.snow_count);
+        } else {
+            dot.removeAttribute('data-count');
+        }
     }
 
     function setWindow(mode) {
@@ -139,8 +173,11 @@ var snow = (function() {
         var day = container.querySelector('input[type=date]');
         day.classList.toggle('border-primary', WINDOWS.indexOf(current) == -1);
         day.value = WINDOWS.indexOf(current) == -1 ? current : '';
+        // the window chosen, for the folded panel
+        container.querySelector('.snow-filter-current').textContent = WINDOWS.indexOf(current) == -1 ? SnowCore.formatDay(current, core.config.language) : i18n(WINDOW_LABELS[current]);
         // what is on the layer, so the number always matches the map
-        container.querySelector('.snow-filter-count').textContent = i18n('%{n} reports', {n: core.layers[layerKey()].getLayers().length});
+        // every report in the window, also those a spot's marker stands for
+        container.querySelector('.snow-filter-count').textContent = i18n('%{n} reports', {n: reported});
     }
 
     function buildControl() {
@@ -148,9 +185,22 @@ var snow = (function() {
         var container = L.DomUtil.create('div', 'leaflet-control-layers leaflet-control-layers-expanded snow-filter');
         L.DomEvent.disableClickPropagation(container);
         L.DomEvent.disableScrollPropagation(container);
-        var title = L.DomUtil.create('div', 'snow-filter-title', container);
-        L.DomUtil.create('span', '', title).textContent = '❄ ' + i18n('Winter maintenance');
+        /*
+            On a phone it starts folded to its title row (the window and the count), so it does not
+            cover a quarter of the map; the title row unfolds and folds it.
+        */
+        if (window.matchMedia && window.matchMedia('(max-width: 575.98px)').matches) {
+            container.classList.add('snow-filter-folded');
+        }
+        var title = L.DomUtil.create('button', 'snow-filter-title', container);
+        title.type = 'button';
+        L.DomUtil.create('span', '', title).textContent = '❄';
+        L.DomUtil.create('span', 'snow-filter-name', title).textContent = i18n('Winter maintenance');
+        L.DomUtil.create('span', 'snow-filter-current', title);
         L.DomUtil.create('span', 'snow-filter-count', title);
+        L.DomEvent.on(title, 'click', function() {
+            container.classList.toggle('snow-filter-folded');
+        });
         var windows = L.DomUtil.create('div', 'snow-filter-windows', container);
         WINDOWS.forEach(function(mode) {
             var button = L.DomUtil.create('button', 'btn btn-sm btn-outline-primary', windows);
@@ -217,7 +267,8 @@ var snow = (function() {
     function buildContent(marker, layer_id) {
         var time = SnowCore.reportTime(marker);
         var sources = {exif: 'from the photo', device: 'phone location', map: 'set on the map'};
-        var content = '<div class="snow-sidebar"><h2>' + badge(marker.type) + shareButton() + '</h2>';
+        // how old it is right in the heading: on a phone the photo pushes everything else down
+        var content = '<div class="snow-sidebar"><h2>' + badge(marker.type) + (time != null ? ' <small class="text-muted">· ' + escapeHtml(relative(time)) + '</small>' : '') + shareButton() + '</h2>';
         if (marker.filename) {
             content = content + '<a href="' + safeUrl(getFilename(layer_id, marker.filename, false)) + '" target="_blank"><img src="' + safeUrl(getFilename(layer_id, marker.filename)) + '" alt="' + escapeHtml(stateName(marker.type)) + '" class="img-fluid"></a>';
         }
@@ -249,16 +300,30 @@ var snow = (function() {
             return '';
         }
         var html = '<strong>' + i18n('At this spot') + '</strong><table class="table table-sm snow-timeline">';
-        rows.forEach(function(row) {
+        rows.forEach(function(row, index) {
             var time = SnowCore.reportTime(row);
-            html = html + '<tr data-snow-id="' + escapeHtml(String(row.id)) + '"' + (String(row.id) === String(marker.id) ? ' class="current"' : '') + '>';
+            // the newest ten, the rest behind "show all"
+            var classes = (String(row.id) === String(marker.id) ? 'current' : '') + (index >= HISTORY_ROWS ? ' d-none snow-timeline-more' : '');
+            html = html + '<tr data-snow-id="' + escapeHtml(String(row.id)) + '"' + (classes.trim() ? ' class="' + classes.trim() + '"' : '') + '>';
             html = html + '<td>' + (time != null ? escapeHtml(SnowCore.formatTime(new Date(time), core.config.language)) : '') + '</td><td>' + badge(row.type) + '</td>';
             html = html + '<td>' + (row.filename ? '<img src="' + safeUrl(getFilename(layer_id, row.filename)) + '" alt="" loading="lazy">' : '') + '</td></tr>';
         });
-        return html + '</table>';
+        html = html + '</table>';
+        if (rows.length > HISTORY_ROWS) {
+            html = html + '<button type="button" class="btn btn-sm btn-outline-primary mb-3 snow-timeline-all">' + escapeHtml(i18n('Show all (%{n})', {n: rows.length})) + '</button>';
+        }
+        return html;
     }
 
     function onTimelineClick(event) {
+        var all = event.target.closest('.snow-timeline-all');
+        if (all) {
+            qsa('.snow-timeline-more').forEach(function(row) {
+                row.classList.remove('d-none');
+            });
+            all.remove();
+            return;
+        }
         var row = event.target.closest('.snow-timeline tr[data-snow-id]');
         if (!row || row.classList.contains('current')) {
             return;

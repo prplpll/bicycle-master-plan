@@ -218,6 +218,8 @@ translation = {
         "At this spot": "Na tomto mieste",
         "Click again to remove.": "Kliknite znova na odstránenie.",
         "Reporting is closed until": "Hlásenia sa opäť otvoria",
-        "Pale: older than 24 hours": "Bledé: staršie ako 24 hodín"
+        "Pale: older than 24 hours": "Bledé: staršie ako 24 hodín",
+        "Take a photo now": "Odfotiť teraz",
+        "Show all (%{n})": "Zobraziť všetky (%{n})"
     }
 }

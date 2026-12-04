@@ -256,6 +256,12 @@
         return marker._time;
     }
 
+    // a YYYY-MM-DD day as "1 Dec" in the language
+    function formatDay(day, language) {
+        var parts = day.split('-');
+        return new Intl.DateTimeFormat(language, {day: 'numeric', month: 'short'}).format(new Date(+parts[0], +parts[1] - 1, +parts[2]));
+    }
+
     // "1 Dec, 07:42", with the weekday in front when asked; one formatter per language, made once
     var formatters = {};
 
@@ -274,6 +280,42 @@
     function inWindow(marker, range) {
         var time = reportTime(marker);
         return time != null && time >= range[0] && time < range[1];
+    }
+
+    /*
+        Reports at one spot, so that the map shows what each place is like now instead of a stack of
+        markers: newest first, a report joins the first spot whose newest report is within @metres, or
+        starts a new spot. Each spot shows its newest report, or the one with @open_id while it is open.
+        Returns [{shown: report, count: reports at the spot}].
+    */
+    function groupSpots(reports, metres, open_id) {
+        var sorted = reports.slice().sort(function(a, b) {
+            return reportTime(b) - reportTime(a);
+        });
+        var spots = [];
+        sorted.forEach(function(report) {
+            var lat = parseFloat(report.lat);
+            var lon = parseFloat(report.lon);
+            for (var i = 0; i < spots.length; i++) {
+                if (distance(lat, lon, spots[i].lat, spots[i].lon) <= metres) {
+                    spots[i].count++;
+                    if (open_id != undefined && String(report.id) === String(open_id)) {
+                        spots[i].shown = report;
+                    }
+                    return;
+                }
+            }
+            spots.push({lat: lat, lon: lon, shown: report, count: 1});
+        });
+        return spots.map(function(spot) {
+            return {shown: spot.shown, count: spot.count};
+        });
+    }
+
+    // metres between two points, flat earth: plenty for tens of metres
+    function distance(lat1, lon1, lat2, lon2) {
+        var x = (lon2 - lon1) * Math.cos((lat1 + lat2) / 2 * Math.PI / 180);
+        return Math.sqrt(x * x + (lat2 - lat1) * (lat2 - lat1)) * 111320;
     }
 
     // bounding box as Overpass writes it: "south,west,north,east"
@@ -295,6 +337,8 @@
         windowRange: windowRange,
         reportTime: reportTime,
         formatTime: formatTime,
+        formatDay: formatDay,
+        groupSpots: groupSpots,
         inWindow: inWindow,
         inBoundingBox: inBoundingBox
     };

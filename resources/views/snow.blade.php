@@ -15,7 +15,7 @@
     <body>
         <header class="bg-light border-bottom">
             <div class="snow-main py-2">
-                <a href="{{route('map')}}" class="btn btn-link btn-sm px-0">‹ <span data-i18n="Map">Map</span></a>
+                <a href="{{route('map')}}" class="btn btn-link px-0">‹ <span data-i18n="Map">Map</span></a>
                 <h1 class="h5 mb-0" data-i18n="Report a snowy bike path">Report a snowy bike path</h1>
             </div>
         </header>
@@ -97,6 +97,7 @@
                 'center' => config('map.center'),
                 'zoom' => config('map.zoom'),
                 'tiles' => ['url' => config('map.layers.0.url'), 'options' => config('map.layers.0.options', [])],
+                'paths_url' => isset(config('map.layers')[$snow['paths'] ?? '']) ? route('data.layer', ['id' => $snow['paths']]) : null,
                 'max_photo_age_hours' => $snow['max_photo_age_hours'],
                 'photo_size' => $snow['photo_size'],
             ]) !!};

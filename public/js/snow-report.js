@@ -41,8 +41,19 @@
         });
     }
 
-    function showError(message) {
+    // @retake: the photo itself was refused, so the way on is a new one
+    function showError(message, retake) {
         $('error').textContent = message;
+        if (retake) {
+            var again = document.createElement('button');
+            again.type = 'button';
+            again.className = 'btn btn-primary btn-block mt-2';
+            again.textContent = '📷 ' + i18n('Take a photo now');
+            again.addEventListener('click', function() {
+                $('photo-camera').click();
+            });
+            $('error').appendChild(again);
+        }
         show('error', !!message);
     }
 
@@ -76,7 +87,7 @@
                 taken = new Date(file.lastModified);
             }
             if (taken != null && Date.now() - taken.getTime() > config.max_photo_age_hours * 3600 * 1000) {
-                showError(i18n('The photo is older than %{hours} hours. Please report with a fresh photo.', {hours: config.max_photo_age_hours}));
+                showError(i18n('The photo is older than %{hours} hours. Please report with a fresh photo.', {hours: config.max_photo_age_hours}), true);
                 return;
             }
             state.taken_at = taken;
@@ -89,14 +100,12 @@
                 $('preview-time').textContent = taken ? i18n('Photo taken') + ' ' + SnowCore.formatTime(taken, config.language, true) : '';
                 show('preview', true);
                 show('step-location', true);
-                show('step-state', true);
-                show('send', true);
                 findLocation(exif, known_time ? taken : null, pick);
                 updateSend();
             });
         }).catch(function() {
             if (pick == state.pick) {
-                showError(i18n('This photo cannot be read. Please try a JPG photo.'));
+                showError(i18n('This photo cannot be read. Please try a JPG photo.'), true);
             }
         });
     }
@@ -187,7 +196,7 @@
         // where the phone is now says where the photo was taken only if it was just taken
         var fresh = taken != null && Date.now() - taken.getTime() < FRESH_PHOTO;
         if (!navigator.geolocation) {
-            startPicking(null, 'denied');
+            startPicking(null, fresh ? 'denied' : 'old');
             return;
         }
         setStatus('locating', i18n('Finding your location…'));
@@ -206,7 +215,7 @@
             }
         }, function() {
             if (pick == state.pick) {
-                startPicking(null, 'denied');
+                startPicking(null, fresh ? 'denied' : 'old');
             }
         }, {enableHighAccuracy: true, timeout: 12000, maximumAge: 60000});
     }
@@ -223,7 +232,7 @@
         if (editable) {
             var change = document.createElement('button');
             change.type = 'button';
-            change.className = 'btn btn-link btn-sm';
+            change.className = 'btn btn-link';
             change.textContent = i18n('Change');
             change.addEventListener('click', function() {
                 startPicking([state.lat, state.lon], 'change');
@@ -244,6 +253,9 @@
         setStatus('found', '📍 ' + texts[source] + ' ✓', true);
         ensureMap();
         setPicking(false, [lat, lon], 17);
+        show('step-state', true);
+        show('send', true);
+        $('step-state').scrollIntoView({behavior: 'smooth', block: 'start'});
         updateSend();
     }
 
@@ -259,6 +271,9 @@
         // the map first, so that picking can unlock it
         ensureMap();
         setPicking(true, center || config.center, center ? 17 : config.zoom);
+        show('step-state', false);
+        show('send', false);
+        $('step-location').scrollIntoView({behavior: 'smooth', block: 'start'});
         updateSend();
     }
 
@@ -271,6 +286,19 @@
         map = L.map('picker-map', {zoomControl: false, attributionControl: true, zoomSnap: 0.5}).setView(config.center, config.zoom);
         L.tileLayer(config.tiles.url, config.tiles.options || {}).addTo(map);
         L.control.zoom({position: 'bottomright'}).addTo(map);
+        // the bike paths, the same data the map draws, so that the pin can be put on the path
+        if (config.paths_url) {
+            fetch(config.paths_url, {headers: {'Accept': 'application/json'}}).then(function(response) {
+                return response.json();
+            }).then(function(data) {
+                var renderer = L.canvas();
+                (data.paths || []).forEach(function(path) {
+                    L.polyline(path.nodes, {renderer: renderer, color: '#0056b3', weight: 3, opacity: 0.6, interactive: false}).addTo(map);
+                });
+            }).catch(function() {
+                // without the paths the tiles still show the streets
+            });
+        }
         return map;
     }
 
@@ -323,7 +351,9 @@
                 done(result.body);
                 return;
             }
-            showError(errorText(result));
+            // a photo the server found too old or too large: offer a new one
+            var refused = result.body && result.body.errors && (result.body.errors.taken_at || result.body.errors.photo);
+            showError(errorText(result), !!refused);
         }).catch(function() {
             showError(i18n('Sending failed. Please try again.'));
         }).finally(function() {
