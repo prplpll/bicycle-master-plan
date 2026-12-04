@@ -23,6 +23,10 @@ Route::prefix('snow')->group(function () {
     Route::get('data', [SnowController::class, 'data'])->middleware('cache.headers:public;no_cache;etag')->name('snow.data');
     Route::post('{id}/remove', [SnowController::class, 'remove'])->whereNumber('id')->name('snow.remove');
 });
+// the report page under more addresses, each in its language (map.snow.urls, e.g. /sneh in Slovak)
+foreach ((array) config('map.snow.urls', []) as $url => $language) {
+    Route::get($url, [SnowController::class, 'form'])->defaults('language', $language);
+}
 
 Route::prefix('refresh')->middleware(\App\Http\Middleware\RefreshAccess::class)->group(function () {
     Route::get('osm/{force?}', [MasterplanController::class, 'refreshOSMData'])->name('refresh.osm');

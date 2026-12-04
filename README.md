@@ -272,6 +272,7 @@ The graph is built in the browser. With roads and footpaths for a whole city the
 | `rate_limit` | `10` | reports one visitor (IP address) may send per hour; behind a reverse proxy, configure Laravel's trusted proxies, or every visitor shares the proxy's address and limit |
 | `photo_size` | `1600` | longer side of a stored photo in pixels |
 | `paths` | navigation's `layer` | the path layer drawn in `/snow`'s map picker, so that the pin can be put on the path |
+| `urls` | `[]` | more addresses of `/snow`, each shown in its language whatever the visitor chose on the map, e.g. `['sneh' => 'sk']` for `/sneh` in Slovak |
 | `timezone` | `Europe/Bratislava` | local time of photos whose EXIF time, or a sent `taken_at`, has no offset |
 
 3. Make sure uploads work as for the editable layer (`storage/app/public/uploads/`, `public/storage` link). PHP's `gd` extension is needed: every photo is turned upright, resized and saved again without metadata on the server, and one it cannot open is refused rather than published with its metadata. With `exif`, a photo sent without a position is placed by its own GPS.

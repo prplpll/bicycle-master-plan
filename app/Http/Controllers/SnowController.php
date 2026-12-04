@@ -25,10 +25,14 @@ class SnowController extends Controller
 
     public const LOCATION_SOURCES = ['exif', 'device', 'map'];
 
-    // off season the page says when reporting opens again
-    public function form()
+    // off season the page says when reporting opens again; under an address of map.snow.urls, in its @language
+    public function form(?string $language = null)
     {
         $snow = $this->snow(true);
+        // for this page only: the language the visitor chose for the map (cookie) stays as it is
+        if ($this->isLanguage($language)) {
+            config(['map.language' => $language]);
+        }
 
         return view('snow', ['snow' => $snow, 'states' => self::STATES]);
     }
@@ -150,6 +154,12 @@ class SnowController extends Controller
         }
 
         return response()->json(['success' => 1]);
+    }
+
+    // a language the map has texts for, as the Language middleware checks it
+    private function isLanguage($code): bool
+    {
+        return is_string($code) and preg_match('/^[a-z]{2,3}$/', $code) and is_file(public_path('translations/'.$code.'.js'));
     }
 
     // the snow setup, or a 404 while it is switched off (or out of season, unless @closed_ok)

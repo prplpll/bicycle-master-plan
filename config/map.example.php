@@ -270,6 +270,8 @@ return [
             'timezone' => 'Europe/Bratislava',
             // the path layer drawn in /snow's map picker (default: navigation's layer, none without it)
             'paths' => 5,
+            // more addresses of /snow, each in its language: /sneh is the page in Slovak
+            'urls' => ['sneh' => 'sk'],
         ],
     */
     // map administrators - array of emails (login via oauth2 / google)

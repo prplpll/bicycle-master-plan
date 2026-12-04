@@ -36,6 +36,8 @@ class SnowSettings
             'timezone' => 'Europe/Bratislava',
             // the path layer drawn in /snow's map picker, so that riders can put the pin on the path
             'paths' => config('map.navigation.layer'),
+            // more addresses of /snow, each shown in its language, e.g. ['sneh' => 'sk'] for /sneh in Slovak
+            'urls' => [],
         ], $snow);
         $season = self::season($snow['season'], $snow['timezone']);
         // off season the layer is taken out of the map (SnowSeason middleware), but the module stays known

@@ -184,6 +184,29 @@ class SnowReportTest extends TestCase
         $this->get('/')->assertOk()->assertDontSee('snow.init(')->assertDontSee('core.layers.layer98');
     }
 
+    // routes are read when the app starts: an address added to map.snow.urls needs them read again
+    private function withUrls(array $urls): void
+    {
+        config(['map.snow.urls' => $urls]);
+        $router = $this->app['router'];
+        $router->setRoutes(new \Illuminate\Routing\RouteCollection);
+        $router->middleware('web')->group(base_path('routes/web.php'));
+        $router->getRoutes()->refreshNameLookups();
+    }
+
+    public function testAnotherAddressShowsThePageInItsLanguage()
+    {
+        $this->withUrls(['sneh' => 'sk']);
+        // in Slovak even for a visitor who switched the map to English, whose choice stays
+        $this->withUnencryptedCookie('language', 'en')->get('/sneh')
+            ->assertOk()->assertSee('lang="sk"', false)->assertSee('translations/sk.js')->assertCookieMissing('language');
+        $this->withUnencryptedCookie('language', 'en')->get('/snow')->assertOk()->assertSee('lang="en"', false);
+        Carbon::setTestNow(Carbon::parse('2026-07-01 12:00:00', 'Europe/Bratislava'));
+        $this->get('/sneh')->assertOk()->assertSee('Reporting is closed until');
+        config(['map.snow' => null]);
+        $this->get('/sneh')->assertNotFound();
+    }
+
     public function testTheSeasonRunsOverNewYear()
     {
         $season = ['from' => '11-15', 'to' => '03-31'];
