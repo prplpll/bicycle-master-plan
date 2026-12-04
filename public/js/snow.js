@@ -23,6 +23,8 @@ var snow = (function() {
     var reports = [];
     // how many reports the window holds, as the panel says
     var reported = 0;
+    // the id of a report shown outside the window only because it is open, it goes when it is closed
+    var kept = null;
     var relative_format = null;
 
     function init(map, config) {
@@ -41,6 +43,10 @@ var snow = (function() {
             uploads: true
         };
         core.fragment_params.push(function() {
+            // the fragment is written when a report is closed or another one opened
+            if (kept != null && String(core.options.marker_id) !== kept) {
+                setTimeout(apply);
+            }
             return isOn() && current != settings.window ? 'snow=' + current : '';
         });
         core.language_handlers.push(function() {
@@ -93,10 +99,17 @@ var snow = (function() {
         }
         var range = SnowCore.windowRange(current);
         var open = core.options.marker_id;
+        kept = null;
         var in_window = reports.filter(function(marker) {
-            return SnowCore.inWindow(marker.options.marker_data, range) || String(marker.options.orig_id) === String(open);
+            return SnowCore.inWindow(marker.options.marker_data, range);
         });
         reported = in_window.length;
+        reports.forEach(function(marker) {
+            if (String(marker.options.orig_id) === String(open) && in_window.indexOf(marker) == -1) {
+                kept = String(open);
+                in_window.push(marker);
+            }
+        });
         var shown = {};
         SnowCore.groupSpots(in_window.map(function(marker) {
             return marker.options.marker_data;
@@ -365,11 +378,14 @@ var snow = (function() {
             var marker = core.markers[id];
             if (marker) {
                 core.layers[layerKey()].removeLayer(marker);
-                reports.splice(reports.indexOf(marker), 1);
+                reports = reports.filter(function(report) {
+                    return report !== marker;
+                });
                 delete core.markers[id];
             }
             closeSidebar();
-            updateControl();
+            // another report of its spot, if any, takes its place
+            apply();
         }).catch(function() {
             button.disabled = false;
             showSidebarMessage(i18n('Something failed. Please try again.'));

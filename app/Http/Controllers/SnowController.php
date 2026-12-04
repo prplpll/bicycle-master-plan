@@ -44,11 +44,27 @@ class SnowController extends Controller
             'location_source' => ['nullable', Rule::in(self::LOCATION_SOURCES)],
             'taken_at' => 'nullable|date',
         ]);
-        // only reports that are saved count, so a rider whose first tries were refused can still send
+        // the slot is taken before the slow photo work, so that reports sent all at once cannot slip through
+        // together; a refused report gives it back, so a rider whose first tries were refused can still send
         $limit_key = 'snow-report:'.$request->ip();
-        if (RateLimiter::tooManyAttempts($limit_key, (int) $snow['rate_limit'])) {
+        if (RateLimiter::hit($limit_key, 3600) > (int) $snow['rate_limit']) {
+            RateLimiter::decrement($limit_key, 3600);
+
             return response()->json(['message' => 'too_many'], 429);
         }
+        try {
+            $marker = $this->save($request, $snow);
+        } catch (\Throwable $e) {
+            RateLimiter::decrement($limit_key, 3600);
+            throw $e;
+        }
+
+        return response()->json(['success' => 1, 'id' => $marker->id, 'lat' => $marker->lat, 'lon' => $marker->lon]);
+    }
+
+    // the photo checked, placed in place and time, and saved as an approved marker
+    private function save(Request $request, array $snow): Marker
+    {
         $file = $request->file('photo');
         // the size is read from the header: a small file can claim a huge picture that GD would run out of memory on
         $size = @getimagesize($file->getRealPath());
@@ -75,7 +91,8 @@ class SnowController extends Controller
 
         // when: the time the photo was taken (validated as a date), never in the future, and not from an older snowfall
         $now = Carbon::now('UTC');
-        $taken_at = ($request->filled('taken_at') ? Carbon::parse($request->taken_at)->utc() : $exif['taken_at'])?->min($now);
+        // a time sent without an offset is the map's local time, like an EXIF time without one
+        $taken_at = ($request->filled('taken_at') ? Carbon::parse($request->taken_at, $snow['timezone'])->utc() : $exif['taken_at'])?->min($now);
         if ($taken_at?->lessThan($now->copy()->subHours($snow['max_photo_age_hours']))) {
             throw ValidationException::withMessages(['taken_at' => 'photo_too_old']);
         }
@@ -89,7 +106,9 @@ class SnowController extends Controller
         $marker->description = '';
         $marker->url = '';
         $marker->email = '';
-        $marker->filename = SnowPhoto::store($file, $exif['orientation'], (int) $snow['photo_size']);
+        // a photo that cannot be saved again without its metadata is not published as sent
+        $marker->filename = SnowPhoto::store($file, $exif['orientation'], (int) $snow['photo_size'])
+            ?? throw ValidationException::withMessages(['photo' => 'photo_unreadable']);
         // shown at once, admins take down what does not belong there
         $marker->approved = 1;
         $marker->outdated = 0;
@@ -97,9 +116,8 @@ class SnowController extends Controller
         $marker->taken_at = $taken_at;
         $marker->location_source = $source;
         $marker->save();
-        RateLimiter::hit($limit_key, 3600);
 
-        return response()->json(['success' => 1, 'id' => $marker->id, 'lat' => $lat, 'lon' => $lon]);
+        return $marker;
     }
 
     /**

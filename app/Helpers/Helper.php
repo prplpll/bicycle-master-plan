@@ -61,8 +61,16 @@ class Helper
     public static function snowSeason(array $season, string $timezone, ?Carbon $now = null): array
     {
         $today = ($now ?? Carbon::now())->copy()->setTimezone($timezone)->startOfDay();
-        $from = Carbon::parse($today->year.'-'.$season['from'], $timezone)->startOfDay();
-        $to = Carbon::parse($today->year.'-'.$season['to'], $timezone)->startOfDay();
+        // the day kept within its month, so that 02-29 is the 28th in other years, not 1 March
+        $day = function (string $month_day) use ($today, $timezone) {
+            [$month, $day] = array_map('intval', explode('-', $month_day));
+
+            $first = Carbon::create($today->year, $month, 1, 0, 0, 0, $timezone);
+
+            return $first->day(min($day, $first->daysInMonth));
+        };
+        $from = $day($season['from']);
+        $to = $day($season['to']);
         if ($from->lessThanOrEqualTo($to)) {
             $open = $today->between($from, $to);
             $start = $from;

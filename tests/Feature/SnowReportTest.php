@@ -119,6 +119,24 @@ class SnowReportTest extends TestCase
         $this->assertTrue(Marker::sole()->taken_at->equalTo(Carbon::now()));
     }
 
+    public function testATimeWithoutAnOffsetIsTheMapsLocalTime()
+    {
+        $this->report(['lat' => 48.1486, 'lon' => 17.1077, 'taken_at' => '2026-12-01T07:00:00'])->assertOk();
+        $this->assertSame('2026-12-01 06:00:00', Marker::sole()->taken_at->utc()->toDateTimeString());
+    }
+
+    public function testAPhotoThatCannotBeSavedWithoutItsMetadataIsRefused()
+    {
+        // a JPEG header that says 800 × 600, with no picture after it
+        $whole = $this->photo();
+        $head = substr(file_get_contents($whole->getRealPath()), 0, 400);
+        $photo = UploadedFile::fake()->createWithContent('broken.jpg', $head);
+        $this->postJson('/snow/report', ['photo' => $photo, 'state' => 1, 'lat' => 48.1486, 'lon' => 17.1077])
+            ->assertStatus(422)->assertJsonPath('errors.photo.0', 'photo_unreadable');
+        $this->assertSame(0, Marker::count());
+        $this->assertSame([], Storage::allFiles('public/uploads'));
+    }
+
     public function testOnlyAdminsRemoveReports()
     {
         $this->report(['lat' => 48.1486, 'lon' => 17.1077])->assertOk();
@@ -184,6 +202,11 @@ class SnowReportTest extends TestCase
         $spring = Helper::snowSeason(['from' => '03-01', 'to' => '05-31'], 'UTC', Carbon::parse('2026-07-01'));
         $this->assertFalse($spring['open']);
         $this->assertSame('2027-03-01', $spring['opens']->toDateString());
+        // 02-29 is the last day of February in other years, not 1 March
+        $leap = ['from' => '11-15', 'to' => '02-29'];
+        $this->assertTrue(Helper::snowSeason($leap, 'UTC', Carbon::parse('2027-02-28 12:00'))['open']);
+        $this->assertFalse(Helper::snowSeason($leap, 'UTC', Carbon::parse('2027-03-01 12:00'))['open']);
+        $this->assertTrue(Helper::snowSeason($leap, 'UTC', Carbon::parse('2028-02-29 12:00'))['open']);
     }
 
     public function testSwitchedOffWithoutConfig()

@@ -90,7 +90,8 @@
                 showError(i18n('The photo is older than %{hours} hours. Please report with a fresh photo.', {hours: config.max_photo_age_hours}), true);
                 return;
             }
-            state.taken_at = taken;
+            // the file's date only keeps old photos out, it is not sent as the time the photo was taken
+            state.taken_at = known_time ? taken : null;
             return shrink(file, config.photo_size).then(function(blob) {
                 if (pick != state.pick) {
                     return;
@@ -98,7 +99,7 @@
                 state.photo = blob;
                 var image = $('preview-image');
                 image.src = URL.createObjectURL(blob);
-                $('preview-time').textContent = taken ? i18n('Photo taken') + ' ' + SnowCore.formatTime(taken, config.language, true) : '';
+                $('preview-time').textContent = state.taken_at ? i18n('Photo taken') + ' ' + SnowCore.formatTime(state.taken_at, config.language, true) : '';
                 show('preview', true);
                 // the photo takes its room first, so that scrolling to the next step lands right
                 return image.decode().catch(function() {}).then(function() {
@@ -106,7 +107,7 @@
                         return;
                     }
                     show('step-location', true);
-                    findLocation(exif, known_time ? taken : null, pick);
+                    findLocation(exif, state.taken_at, pick);
                     updateSend();
                 });
             });
@@ -406,7 +407,7 @@
         }
         var errors = result.body && result.body.errors ? result.body.errors : {};
         var codes = [].concat(errors.lat || [], errors.taken_at || [], errors.photo || []);
-        if (codes.indexOf('photo_too_large') != -1) {
+        if (codes.indexOf('photo_too_large') != -1 || codes.indexOf('photo_unreadable') != -1) {
             return i18n('This photo cannot be read. Please try a JPG photo.');
         }
         if (codes.indexOf('outside_area') != -1) {

@@ -107,15 +107,15 @@ class SnowPhoto
     }
 
     /**
-     * Stores the photo in storage/app/public/uploads and returns its file name.
-     * With GD it is turned upright, shrunk to $size and saved again as a JPEG without metadata;
-     * without GD it is stored as sent (the report page has already done the same in the browser).
+     * Stores the photo in storage/app/public/uploads and returns its file name: turned upright, shrunk
+     * to $size and saved again as a JPEG without metadata. Null when GD cannot open it (no GD, or a
+     * format this GD lacks): the original, with the phone's GPS and details, is never published.
      */
-    public static function store(UploadedFile $file, int $orientation, int $size): string
+    public static function store(UploadedFile $file, int $orientation, int $size): ?string
     {
         $image = self::load($file);
         if ($image === null) {
-            return basename(Storage::putFile('public/uploads', $file));
+            return null;
         }
         // made smaller first, so that turning it upright works on the small copy
         $width = imagesx($image);
