@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Helpers\Helper;
 use App\Models\Marker;
 use App\Services\SnowPhoto;
+use App\Services\SnowSettings;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -154,7 +155,7 @@ class SnowController extends Controller
     // the snow setup, or a 404 while it is switched off (or out of season, unless @closed_ok)
     private function snow(bool $closed_ok = false): array
     {
-        $snow = Helper::snow();
+        $snow = SnowSettings::get();
         abort_unless($snow and ($snow['open'] or $closed_ok), 404);
 
         return $snow;

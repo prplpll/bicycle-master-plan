@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Helpers\Helper;
+use App\Services\SnowSettings;
 use App\Models\Marker;
 use App\Models\User;
 use Carbon\Carbon;
@@ -188,7 +188,7 @@ class SnowReportTest extends TestCase
     {
         $season = ['from' => '11-15', 'to' => '03-31'];
         $at = function ($day) use ($season) {
-            return Helper::snowSeason($season, 'Europe/Bratislava', Carbon::parse($day.' 12:00', 'Europe/Bratislava'));
+            return SnowSettings::season($season, 'Europe/Bratislava', Carbon::parse($day.' 12:00', 'Europe/Bratislava'));
         };
         $january = $at('2027-01-10');
         $this->assertTrue($january['open']);
@@ -199,14 +199,14 @@ class SnowReportTest extends TestCase
         $this->assertFalse($april['open']);
         $this->assertSame('2027-11-15', $april['opens']->toDateString());
         // a season within one year
-        $spring = Helper::snowSeason(['from' => '03-01', 'to' => '05-31'], 'UTC', Carbon::parse('2026-07-01'));
+        $spring = SnowSettings::season(['from' => '03-01', 'to' => '05-31'], 'UTC', Carbon::parse('2026-07-01'));
         $this->assertFalse($spring['open']);
         $this->assertSame('2027-03-01', $spring['opens']->toDateString());
         // 02-29 is the last day of February in other years, not 1 March
         $leap = ['from' => '11-15', 'to' => '02-29'];
-        $this->assertTrue(Helper::snowSeason($leap, 'UTC', Carbon::parse('2027-02-28 12:00'))['open']);
-        $this->assertFalse(Helper::snowSeason($leap, 'UTC', Carbon::parse('2027-03-01 12:00'))['open']);
-        $this->assertTrue(Helper::snowSeason($leap, 'UTC', Carbon::parse('2028-02-29 12:00'))['open']);
+        $this->assertTrue(SnowSettings::season($leap, 'UTC', Carbon::parse('2027-02-28 12:00'))['open']);
+        $this->assertFalse(SnowSettings::season($leap, 'UTC', Carbon::parse('2027-03-01 12:00'))['open']);
+        $this->assertTrue(SnowSettings::season($leap, 'UTC', Carbon::parse('2028-02-29 12:00'))['open']);
     }
 
     public function testSwitchedOffWithoutConfig()

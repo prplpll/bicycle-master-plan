@@ -1,4 +1,4 @@
-@php($snow = Helper::snow())
+@php($snow = \App\Services\SnowSettings::get())
 <!doctype html>
 <html lang="{{config('map.language')}}">
     <head>

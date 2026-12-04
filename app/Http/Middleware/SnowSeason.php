@@ -2,7 +2,7 @@
 
 namespace App\Http\Middleware;
 
-use App\Helpers\Helper;
+use App\Services\SnowSettings;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -16,7 +16,7 @@ class SnowSeason
 {
     public function handle(Request $request, Closure $next)
     {
-        $snow = Helper::snow();
+        $snow = SnowSettings::get();
         if ($snow and ! $snow['open']) {
             config([
                 'map.layers' => Arr::except(config('map.layers'), [$snow['layer']]),
