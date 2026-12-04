@@ -151,19 +151,32 @@
         setPicking(false);
     }
 
-    // the map is moved under the pin only while picking; otherwise it just shows the place
-    function setPicking(on) {
+    /*
+        The map is moved under the pin only while picking, and is taller then. Leaflet is told the new
+        size, or it would keep measuring the centre from the old one and the place saved would not be
+        the one under the pin. @center (and @zoom) is put under the pin, or else what was under it stays.
+    */
+    function setPicking(on, center, zoom) {
+        var visible = map && map.getContainer().offsetHeight > 0;
+        var keep = visible ? map.getCenter() : null;
         show('picking', on);
         $('picker').classList.toggle('picking', on);
         $('picker').classList.toggle('border-primary', on);
-        if (map) {
-            ['dragging', 'touchZoom', 'doubleClickZoom', 'scrollWheelZoom', 'boxZoom', 'keyboard'].forEach(function(handler) {
-                if (map[handler]) {
-                    on ? map[handler].enable() : map[handler].disable();
-                }
-            });
-            map.getContainer().classList.toggle('snow-map-locked', !on);
+        if (!map) {
+            return;
         }
+        if (map.getContainer().offsetHeight > 0) {
+            map.invalidateSize(false);
+            if (center || keep) {
+                map.setView(center || keep, zoom || map.getZoom(), {animate: false});
+            }
+        }
+        ['dragging', 'touchZoom', 'doubleClickZoom', 'scrollWheelZoom', 'boxZoom', 'keyboard'].forEach(function(handler) {
+            if (map[handler]) {
+                on ? map[handler].enable() : map[handler].disable();
+            }
+        });
+        map.getContainer().classList.toggle('snow-map-locked', !on);
     }
 
     function findLocation(exif, taken, pick) {
@@ -229,8 +242,8 @@
             map: i18n('Location set on the map')
         };
         setStatus('found', '📍 ' + texts[source] + ' ✓', true);
-        ensureMap().setView([lat, lon], 17);
-        setPicking(false);
+        ensureMap();
+        setPicking(false, [lat, lon], 17);
         updateSend();
     }
 
@@ -244,8 +257,8 @@
         };
         setStatus('picking', '📍 ' + texts[reason]);
         // the map first, so that picking can unlock it
-        ensureMap().setView(center || config.center, center ? 17 : config.zoom);
-        setPicking(true);
+        ensureMap();
+        setPicking(true, center || config.center, center ? 17 : config.zoom);
         updateSend();
     }
 
@@ -254,7 +267,8 @@
             map.invalidateSize();
             return map;
         }
-        map = L.map('picker-map', {zoomControl: false, attributionControl: true, zoomSnap: 0.5});
+        // with a view from the start, so that its centre can always be asked for
+        map = L.map('picker-map', {zoomControl: false, attributionControl: true, zoomSnap: 0.5}).setView(config.center, config.zoom);
         L.tileLayer(config.tiles.url, config.tiles.options || {}).addTo(map);
         L.control.zoom({position: 'bottomright'}).addTo(map);
         return map;
